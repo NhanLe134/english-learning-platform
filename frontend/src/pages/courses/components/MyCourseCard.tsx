@@ -1,17 +1,19 @@
 import React, { useState } from 'react'
-import { User, BookOpen, Play, CheckCircle2, RotateCcw } from 'lucide-react'
+import { User, BookOpen, Play, CheckCircle2, RotateCcw, ClipboardList } from 'lucide-react'
 import type { MyCourse } from '../student-courses-data'
 
 interface MyCourseCardProps {
   course: MyCourse
   onContinue?: (course: MyCourse) => void
   onReview?: (course: MyCourse) => void
+  onDoExercise?: (course: MyCourse) => void
 }
 
 export const MyCourseCard: React.FC<MyCourseCardProps> = ({
   course,
   onContinue,
   onReview,
+  onDoExercise,
 }) => {
   const isCompleted = course.status === 'completed'
   const [imageError, setImageError] = useState(false)
@@ -130,39 +132,59 @@ export const MyCourseCard: React.FC<MyCourseCardProps> = ({
               </div>
             )}
 
-            {isCompleted ? (
+            <div className="my-course-action-buttons">
               <button
                 type="button"
-                className="btn-review-course"
+                className="btn-do-exercise"
                 onClick={(event) => {
                   event.stopPropagation()
-                  if (onReview) {
-                    onReview(course)
+                  if (onDoExercise) {
+                    onDoExercise(course)
                   } else {
-                    handleCardClick()
+                    window.location.assign(
+                      `/student/courses/${encodeURIComponent(course.slug || course.id)}/exercises`
+                    )
                   }
                 }}
               >
-                <RotateCcw size={13} />
-                Ôn Tập Khóa Học
+                <ClipboardList size={13} />
+                Làm Bài Tập
               </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-continue-course"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (onContinue) {
-                    onContinue(course)
-                  } else {
-                    handleCardClick()
-                  }
-                }}
-              >
-                <Play size={12} fill="currentColor" />
-                Tiếp Tục Học
-              </button>
-            )}
+
+              {isCompleted ? (
+                <button
+                  type="button"
+                  className="btn-review-course"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (onReview) {
+                      onReview(course)
+                    } else {
+                      handleCardClick()
+                    }
+                  }}
+                >
+                  <RotateCcw size={13} />
+                  Ôn Tập Khóa Học
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-continue-course"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (onContinue) {
+                      onContinue(course)
+                    } else {
+                      handleCardClick()
+                    }
+                  }}
+                >
+                  <Play size={12} fill="currentColor" />
+                  Tiếp Tục Học
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

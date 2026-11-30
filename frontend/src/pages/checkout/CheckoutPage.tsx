@@ -375,9 +375,9 @@ export function CheckoutPage() {
                 disabled={processing || courseLoading || Boolean(courseLoadError)}
               >
                 {processing
-                  ? <><span className="checkout-spinner" aria-hidden="true" /> ĐANG TẠO ĐƠN…</>
+                  ? <><span className="checkout-spinner" aria-hidden="true" /> Đang tạo đơn…</>
                   : isAuthenticatedStudent
-                    ? <>Tạo đơn &amp; tiếp tục thanh toán ({formatCurrency(summaryCourse.price)}) <ArrowRight size={17} /></>
+                    ? <>Tiếp tục thanh toán ({formatCurrency(summaryCourse.price)}) <ArrowRight size={17} /></>
                     : <>Tạo đơn &amp; thanh toán ({formatCurrency(summaryCourse.price)}) <ArrowRight size={17} /></>}
               </button>
 
@@ -386,7 +386,6 @@ export function CheckoutPage() {
                 <li>Khóa học và tài khoản chỉ được kích hoạt sau khi giao dịch được xác thực.</li>
               </ul>
             </section>
-
             {paymentSupportPhone && (
               <a className="checkout-support-card" href={`tel:${paymentSupportPhone}`}>
                 <Headset size={18} />

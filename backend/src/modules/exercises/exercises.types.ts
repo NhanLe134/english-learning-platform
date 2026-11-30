@@ -1,5 +1,6 @@
 export type ExerciseStatus = 'draft' | 'published' | 'archived'
-export type CourseExerciseQuestionType = 'multiple_choice' | 'fill_blank'
+export type CourseExerciseQuestionType = 'multiple_choice' | 'fill_blank' | 'matching' | 'reorder'
+export type ReorderSplitMode = 'word' | 'phrase'
 
 export interface AuthenticatedExerciseUser {
   id: string
@@ -31,7 +32,38 @@ export interface FillBlankQuestionData {
   case_sensitive: boolean
 }
 
-export type ExerciseQuestionAdminView = MultipleChoiceQuestionData | FillBlankQuestionData
+export interface MatchingPairData {
+  id: string
+  right_id: string
+  left: string
+  right: string
+}
+
+export interface MatchingQuestionData {
+  id: string
+  sort_order: number
+  question_type: 'matching'
+  content: string
+  points: number
+  pairs: MatchingPairData[]
+}
+
+export interface ReorderQuestionData {
+  id: string
+  sort_order: number
+  question_type: 'reorder'
+  content: string
+  points: number
+  sentence: string
+  split_mode: ReorderSplitMode
+  correct_tokens: string[]
+}
+
+export type ExerciseQuestionAdminView =
+  | MultipleChoiceQuestionData
+  | FillBlankQuestionData
+  | MatchingQuestionData
+  | ReorderQuestionData
 
 export interface MultipleChoiceQuestionStudentView {
   id: string
@@ -53,9 +85,31 @@ export interface FillBlankQuestionStudentView {
   case_sensitive: boolean
 }
 
+export interface MatchingQuestionStudentView {
+  id: string
+  sort_order: number
+  question_type: 'matching'
+  content: string
+  points: number
+  left_items: Array<{ id: string; text: string }>
+  right_items: Array<{ id: string; text: string }>
+}
+
+export interface ReorderQuestionStudentView {
+  id: string
+  sort_order: number
+  question_type: 'reorder'
+  content: string
+  points: number
+  split_mode: ReorderSplitMode
+  tokens: Array<{ id: string; text: string }>
+}
+
 export type ExerciseQuestionStudentView =
   | MultipleChoiceQuestionStudentView
   | FillBlankQuestionStudentView
+  | MatchingQuestionStudentView
+  | ReorderQuestionStudentView
 
 export interface CourseExerciseSummary {
   id: string
@@ -97,7 +151,27 @@ export interface FillBlankQuestionInput {
   case_sensitive?: boolean
 }
 
-export type ExerciseQuestionInput = MultipleChoiceQuestionInput | FillBlankQuestionInput
+export interface MatchingQuestionInput {
+  question_type: 'matching'
+  content: string
+  points?: number
+  pairs: Array<{ id?: string; right_id?: string; left: string; right: string }>
+}
+
+export interface ReorderQuestionInput {
+  question_type: 'reorder'
+  content: string
+  points?: number
+  sentence: string
+  split_mode: ReorderSplitMode
+  correct_tokens: string[]
+}
+
+export type ExerciseQuestionInput =
+  | MultipleChoiceQuestionInput
+  | FillBlankQuestionInput
+  | MatchingQuestionInput
+  | ReorderQuestionInput
 
 export interface SaveCourseExerciseInput {
   title: string
@@ -118,9 +192,21 @@ export interface FillBlankAnswerSubmission {
   blank_answers: string[]
 }
 
+export interface MatchingAnswerSubmission {
+  question_id: string
+  matching_pairs: Record<string, string>
+}
+
+export interface ReorderAnswerSubmission {
+  question_id: string
+  ordered_tokens: string[]
+}
+
 export type ExerciseAnswerSubmission =
   | MultipleChoiceAnswerSubmission
   | FillBlankAnswerSubmission
+  | MatchingAnswerSubmission
+  | ReorderAnswerSubmission
 
 export interface SubmitCourseExerciseQuestionResult {
   question_id: string

@@ -1,5 +1,6 @@
 export type ExerciseStatus = 'draft' | 'published' | 'archived'
-export type CourseExerciseQuestionType = 'multiple_choice' | 'fill_blank'
+export type CourseExerciseQuestionType = 'multiple_choice' | 'fill_blank' | 'matching' | 'reorder'
+export type ReorderSplitMode = 'word' | 'phrase'
 
 export interface MultipleChoiceQuestion {
   id: string
@@ -27,7 +28,45 @@ export interface FillBlankQuestion {
   case_sensitive: boolean
 }
 
-export type ExerciseQuestion = MultipleChoiceQuestion | FillBlankQuestion
+export interface MatchingPairItem {
+  id: string
+  right_id: string
+  left: string
+  right: string
+}
+
+export interface MatchingQuestion {
+  id: string
+  sort_order: number
+  question_type: 'matching'
+  content: string
+  points: number
+  /** Admin view */
+  pairs?: MatchingPairItem[]
+  /** Student view */
+  left_items?: Array<{ id: string; text: string }>
+  right_items?: Array<{ id: string; text: string }>
+}
+
+export interface ReorderQuestion {
+  id: string
+  sort_order: number
+  question_type: 'reorder'
+  content: string
+  points: number
+  split_mode: ReorderSplitMode
+  /** Admin view */
+  sentence?: string
+  correct_tokens?: string[]
+  /** Student view */
+  tokens?: Array<{ id: string; text: string }>
+}
+
+export type ExerciseQuestion =
+  | MultipleChoiceQuestion
+  | FillBlankQuestion
+  | MatchingQuestion
+  | ReorderQuestion
 
 export interface CourseExerciseSummary {
   id: string
@@ -65,7 +104,27 @@ export interface FillBlankQuestionInput {
   case_sensitive: boolean
 }
 
-export type ExerciseQuestionInput = MultipleChoiceQuestionInput | FillBlankQuestionInput
+export interface MatchingQuestionInput {
+  question_type: 'matching'
+  content: string
+  points: number
+  pairs: Array<{ id?: string; right_id?: string; left: string; right: string }>
+}
+
+export interface ReorderQuestionInput {
+  question_type: 'reorder'
+  content: string
+  points: number
+  sentence: string
+  split_mode: ReorderSplitMode
+  correct_tokens: string[]
+}
+
+export type ExerciseQuestionInput =
+  | MultipleChoiceQuestionInput
+  | FillBlankQuestionInput
+  | MatchingQuestionInput
+  | ReorderQuestionInput
 
 export interface SaveCourseExerciseInput {
   title: string
@@ -80,6 +139,8 @@ export interface ExerciseSubmissionAnswer {
   question_id: string
   selected_indices?: number[]
   blank_answers?: string[]
+  matching_pairs?: Record<string, string>
+  ordered_tokens?: string[]
 }
 
 export interface ExerciseQuestionGradeResult {

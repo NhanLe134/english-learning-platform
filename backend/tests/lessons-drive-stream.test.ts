@@ -161,6 +161,13 @@ describe('Google Drive video stream token & access control', () => {
       (err: unknown) => err instanceof LessonRequestError && err.status === 401
     )
   })
+
+  it('hides raw Google Drive video_url and video_token from STUDENT in getLesson', async () => {
+    const lesson = await service.getLesson(LESSON_DRIVE_ID, STUDENT_USER)
+    assert.equal(lesson.video_url, undefined)
+    assert.equal(lesson.video_token, undefined)
+    assert.equal(lesson.video_provider, 'drive')
+  })
 })
 
 describe('VideoWatchTracker parity for HTML5 / Google Drive playback', () => {

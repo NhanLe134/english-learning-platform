@@ -165,6 +165,15 @@ export class LessonsService {
     if (user.role === 'STUDENT' && result.lesson.status !== 'published') {
       throw new LessonRequestError('Lesson not found.', 404)
     }
+    if (user.role === 'STUDENT') {
+      const isDrive = Boolean(extractGoogleDriveFileId(result.lesson.video_url))
+      return {
+        ...result.lesson,
+        video_url: undefined,
+        video_provider: isDrive ? 'drive' : result.lesson.video_provider ?? null,
+        ...(isDrive ? { video_token: undefined } : {}),
+      }
+    }
     return result.lesson
   }
 

@@ -16,6 +16,32 @@ function maHoaVideoToken(url: string): string {
   return Buffer.from(url.split('').reverse().join('')).toString('base64')
 }
 
+function detectVideoProvider(url: string | null | undefined): 'youtube' | 'drive' | 'direct' | null {
+  if (!url || typeof url !== 'string' || !url.trim()) return null
+  try {
+    const parsed = new URL(url.trim().startsWith('http') ? url.trim() : `https://${url.trim()}`)
+    const host = parsed.hostname.toLowerCase()
+    if (
+      host === 'drive.google.com' ||
+      host.endsWith('.drive.google.com') ||
+      host === 'drive.usercontent.google.com'
+    ) {
+      return 'drive'
+    }
+    if (
+      host === 'youtu.be' ||
+      host.endsWith('.youtu.be') ||
+      host.includes('youtube.com') ||
+      host.includes('youtube-nocookie.com')
+    ) {
+      return 'youtube'
+    }
+    return 'direct'
+  } catch {
+    return 'direct'
+  }
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export { UUID_PATTERN }
@@ -167,8 +193,9 @@ export class LessonsRepository {
       const base = lesson as LessonItem
       let item: LessonItem & { video_token?: string; progress?: LessonProgressData }
       if (studentId) {
-        // Học viên: KHÔNG trả video_url thô (F12 đọc JSON không thấy link) —
-        // thay bằng video_token xáo trộn, FE giải mã ngay lúc tạo player
+        // Học viên: KHÔNG trả video_url thô. Riêng Google Drive KHÔNG trả cả video_token
+        // (mọi dữ liệu phát đi qua backend Range-streaming proxy /video-stream).
+        const provider = detectVideoProvider(base.video_url)
         item = {
           id: base.id,
           topic_id: base.topic_id,
@@ -176,7 +203,9 @@ export class LessonsRepository {
           title: base.title,
           description: base.description,
           video_url: undefined,
-          video_token: base.video_url ? maHoaVideoToken(base.video_url) : undefined,
+          video_token:
+            provider !== 'drive' && base.video_url ? maHoaVideoToken(base.video_url) : undefined,
+          video_provider: provider,
           duration_seconds: base.duration_seconds,
           sort_order: base.sort_order,
           status: base.status,
@@ -679,9 +708,9 @@ export class LessonsRepository {
 
     const scorePercent = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0
 
-    // Điều kiện đậu: đúng ≥ 60% số câu (làm tròn lên)
-    // VD: 1 câu → đúng 1 · 2 câu → đúng 2 · 3 câu → đúng 2 · 4 câu → đúng 3
-    const requiredCorrect = Math.ceil(totalPoints * 0.6)
+    // Điều kiện đậu: đúng ≥ 80% số câu (làm tròn lên)
+    // VD: 1 câu → đúng 1 · 5 câu → đúng 4 · 10 câu → đúng 8
+    const requiredCorrect = Math.ceil(totalPoints * 0.8)
     const passed = results.length > 0 && earnedPoints >= requiredCorrect
 
     const { data: attempt, error: attemptError } = await this.getClient()

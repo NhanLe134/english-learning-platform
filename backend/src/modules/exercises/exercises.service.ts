@@ -42,6 +42,33 @@ function normalizeBlankAnswer(value: string, caseSensitive: boolean): string {
   return caseSensitive ? collapsed : collapsed.toLowerCase()
 }
 
+function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
+  if (items.length <= 1) return [...items]
+  let hash = 2166136261
+  for (let i = 0; i < seedStr.length; i += 1) {
+    hash ^= seedStr.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    hash ^= hash << 13
+    hash ^= hash >>> 17
+    hash ^= hash << 5
+    const j = Math.abs(hash) % (i + 1)
+    const tmp = copy[i]!
+    copy[i] = copy[j]!
+    copy[j] = tmp
+  }
+  // Ensure shuffled order differs from original when length >= 2
+  const sameOrder = copy.every((item, idx) => item === items[idx])
+  if (sameOrder && copy.length >= 2) {
+    const first = copy[0]!
+    copy[0] = copy[1]!
+    copy[1] = first
+  }
+  return copy
+}
+
 function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStudentDetail {
   const questions: ExerciseQuestionStudentView[] = detail.questions.map((question) => {
     if (question.question_type === 'multiple_choice') {
@@ -55,14 +82,45 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         allow_multiple: question.allow_multiple,
       }
     }
+    if (question.question_type === 'fill_blank') {
+      return {
+        id: question.id,
+        sort_order: question.sort_order,
+        question_type: 'fill_blank',
+        content: question.content,
+        points: question.points,
+        blank_count: question.blanks.length,
+        case_sensitive: question.case_sensitive,
+      }
+    }
+    if (question.question_type === 'matching') {
+      const leftItems = question.pairs.map((p) => ({ id: p.id, text: p.left }))
+      const rightItems = deterministicShuffle(
+        question.pairs.map((p) => ({ id: p.right_id, text: p.right })),
+        `${question.id}-matching`
+      )
+      return {
+        id: question.id,
+        sort_order: question.sort_order,
+        question_type: 'matching',
+        content: question.content,
+        points: question.points,
+        left_items: leftItems,
+        right_items: rightItems,
+      }
+    }
+    const tokensWithId = question.correct_tokens.map((text, idx) => ({
+      id: `${question.id}-tok-${idx}`,
+      text,
+    }))
     return {
       id: question.id,
       sort_order: question.sort_order,
-      question_type: 'fill_blank',
+      question_type: 'reorder',
       content: question.content,
       points: question.points,
-      blank_count: question.blanks.length,
-      case_sensitive: question.case_sensitive,
+      split_mode: question.split_mode,
+      tokens: deterministicShuffle(tokensWithId, `${question.id}-reorder`),
     }
   })
 
@@ -237,8 +295,71 @@ export class ExercisesService {
       }
     }
 
+    if (questionType === 'matching') {
+      if (!Array.isArray(item.pairs) || item.pairs.length < 2) {
+        throw new ExerciseRequestError(
+          `Câu hỏi ${index + 1}: dạng nối cặp cần ít nhất 2 cặp từ/câu.`,
+          400
+        )
+      }
+      const pairs = item.pairs.map((rawPair, pairIdx) => {
+        const pairObj =
+          rawPair && typeof rawPair === 'object' ? (rawPair as Record<string, unknown>) : {}
+        const left = typeof pairObj.left === 'string' ? pairObj.left.trim() : ''
+        const right = typeof pairObj.right === 'string' ? pairObj.right.trim() : ''
+        if (!left || !right) {
+          throw new ExerciseRequestError(
+            `Câu hỏi ${index + 1}: cặp ${pairIdx + 1} cần nhập đủ cả cột trái và cột phải.`,
+            400
+          )
+        }
+        return {
+          id: typeof pairObj.id === 'string' ? pairObj.id.trim() : undefined,
+          right_id: typeof pairObj.right_id === 'string' ? pairObj.right_id.trim() : undefined,
+          left,
+          right,
+        }
+      })
+
+      return {
+        question_type: 'matching',
+        content,
+        points,
+        pairs,
+      }
+    }
+
+    if (questionType === 'reorder') {
+      const sentence = typeof item.sentence === 'string' ? item.sentence.trim() : ''
+      const splitMode = item.split_mode === 'phrase' ? 'phrase' : 'word'
+      const rawTokens = Array.isArray(item.correct_tokens)
+        ? item.correct_tokens.map((t) => String(t).trim()).filter(Boolean)
+        : sentence
+            .split(splitMode === 'phrase' && (sentence.includes('/') || sentence.includes('|')) ? /[/|]+/ : /\s+/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+
+      if (rawTokens.length < 2) {
+        throw new ExerciseRequestError(
+          `Câu hỏi ${index + 1}: dạng sắp xếp câu cần ít nhất 2 ${
+            splitMode === 'phrase' ? 'cụm từ' : 'từ'
+          }.`,
+          400
+        )
+      }
+
+      return {
+        question_type: 'reorder',
+        content,
+        points,
+        sentence: sentence || rawTokens.join(' '),
+        split_mode: splitMode,
+        correct_tokens: rawTokens,
+      }
+    }
+
     throw new ExerciseRequestError(
-      `Câu hỏi ${index + 1}: chỉ hỗ trợ dạng 'multiple_choice' hoặc 'fill_blank'.`,
+      `Câu hỏi ${index + 1}: chỉ hỗ trợ dạng 'multiple_choice', 'fill_blank', 'matching' hoặc 'reorder'.`,
       400
     )
   }
@@ -482,7 +603,7 @@ export class ExercisesService {
           max_points: question.points,
           correct_indices: expectedSorted,
         })
-      } else {
+      } else if (question.question_type === 'fill_blank') {
         const rawBlankAnswers = Array.isArray(given?.blank_answers)
           ? given.blank_answers.map((val) => (typeof val === 'string' ? val : String(val ?? '')))
           : typeof given?.answer_text === 'string'
@@ -515,6 +636,60 @@ export class ExercisesService {
           earned_points: questionEarned,
           max_points: question.points,
           accepted_answers_per_blank: question.blanks.map((b) => b.accepted_answers),
+        })
+      } else if (question.question_type === 'matching') {
+        const rawPairs =
+          given?.matching_pairs && typeof given.matching_pairs === 'object' && !Array.isArray(given.matching_pairs)
+            ? (given.matching_pairs as Record<string, unknown>)
+            : {}
+        const submittedPairs: Record<string, string> = {}
+        for (const [k, v] of Object.entries(rawPairs)) {
+          if (typeof v === 'string' && v.trim()) {
+            submittedPairs[k] = v.trim()
+          }
+        }
+
+        const isCorrect =
+          question.pairs.length > 0 &&
+          question.pairs.every((pair) => submittedPairs[pair.id] === pair.right_id)
+
+        const questionEarned = isCorrect ? question.points : 0
+        earnedPoints += questionEarned
+        if (isCorrect) correctCount += 1
+
+        storedAnswerPayloads.set(question.id, { matching_pairs: submittedPairs })
+        results.push({
+          question_id: question.id,
+          question_type: 'matching',
+          is_correct: isCorrect,
+          earned_points: questionEarned,
+          max_points: question.points,
+        })
+      } else {
+        const rawOrdered = Array.isArray(given?.ordered_tokens)
+          ? given.ordered_tokens.map((val) => String(val ?? '').trim()).filter(Boolean)
+          : []
+
+        const isCorrect =
+          question.correct_tokens.length > 0 &&
+          rawOrdered.length === question.correct_tokens.length &&
+          question.correct_tokens.every(
+            (expected, idx) =>
+              normalizeBlankAnswer(expected, false) ===
+              normalizeBlankAnswer(rawOrdered[idx] ?? '', false)
+          )
+
+        const questionEarned = isCorrect ? question.points : 0
+        earnedPoints += questionEarned
+        if (isCorrect) correctCount += 1
+
+        storedAnswerPayloads.set(question.id, { ordered_tokens: rawOrdered })
+        results.push({
+          question_id: question.id,
+          question_type: 'reorder',
+          is_correct: isCorrect,
+          earned_points: questionEarned,
+          max_points: question.points,
         })
       }
     }

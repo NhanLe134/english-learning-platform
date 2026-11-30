@@ -22,9 +22,10 @@ export interface LessonItemDetails {
   topic_id: string
   title: string
   description: string | null
-  /** Học viên: undefined — thay bằng video_token (video_url đã xáo trộn) */
+  /** Học viên: undefined — thay bằng video_token hoặc video_provider='drive' */
   video_url?: string | null
   video_token?: string | null
+  video_provider?: 'youtube' | 'drive' | 'direct' | null
   thumbnail_url?: string | null
   duration_seconds: number | null
   sort_order: number

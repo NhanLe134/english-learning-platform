@@ -52,38 +52,6 @@ function mapManagedCourse(row: ManagedCourseRow): ManagedCourse {
   }
 }
 
-function buildYouTubeThumbnailUrl(videoUrl: string | null | undefined): string | null {
-  if (!videoUrl || typeof videoUrl !== 'string') return null
-  const trimmed = videoUrl.trim()
-  if (!trimmed) return null
-  try {
-    const parsed = new URL(trimmed)
-    const host = parsed.hostname.toLowerCase()
-    let videoId: string | null = null
-    if (host === 'youtu.be' || host === 'www.youtu.be') {
-      videoId = parsed.pathname.split('/').filter(Boolean)[0] ?? null
-    } else if (
-      host === 'youtube.com' ||
-      host === 'www.youtube.com' ||
-      host === 'm.youtube.com' ||
-      host === 'youtube-nocookie.com' ||
-      host === 'www.youtube-nocookie.com'
-    ) {
-      videoId = parsed.searchParams.get('v')
-      if (!videoId) {
-        const match = parsed.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/?#]+)/)
-        videoId = match?.[1] ?? null
-      }
-    }
-    if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
-      return `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
 function mapCatalogCourse(row: CourseCatalogRow): CourseCatalogEntry {
   const topics = (row.topics ?? [])
     .map((topic) => ({
@@ -172,7 +140,7 @@ export class CourseRepository {
           .order('sort_order', { ascending: true }),
         client
           .from('lessons')
-          .select('id, topic_id, title, description, duration_seconds, video_url, sort_order')
+          .select('id, topic_id, title, description, duration_seconds, sort_order')
           .eq('course_id', courseId)
           .eq('status', 'published')
           .order('sort_order', { ascending: true }),
@@ -197,7 +165,6 @@ export class CourseRepository {
         title: string
         description: string | null
         duration_seconds: number | null
-        video_url?: string | null
         sort_order: number
       }>
 
@@ -211,7 +178,7 @@ export class CourseRepository {
           title: lesson.title,
           description: lesson.description ?? null,
           duration_seconds: lesson.duration_seconds ?? null,
-          thumbnail_url: buildYouTubeThumbnailUrl(lesson.video_url),
+          thumbnail_url: null,
           sort_order: Number(lesson.sort_order ?? 0),
         }
         if (lesson.topic_id && topicIdSet.has(lesson.topic_id)) {

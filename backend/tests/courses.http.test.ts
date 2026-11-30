@@ -219,10 +219,7 @@ describe('course selection API', () => {
     const publicCourse = (await bySlug.json() as { data: CourseCatalogEntry }).data
     assert.equal(publicCourse.id, firstCourseId)
     assert.equal(publicCourse.topics[0]?.lessons[0]?.title, 'Giới thiệu bản thân')
-    assert.equal(
-      publicCourse.topics[0]?.lessons[0]?.thumbnail_url,
-      'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg'
-    )
+    assert.equal(publicCourse.topics[0]?.lessons[0]?.thumbnail_url, null)
     assert.equal('video_url' in (publicCourse.topics[0]?.lessons[0] ?? {}), false)
 
     const byId = await fetch(`${baseUrl}/api/courses/${firstCourseId}`)

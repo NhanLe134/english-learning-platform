@@ -4,6 +4,7 @@ import { QuanLyThanhToanPage } from './pages/quan_ly_thanh_toan'
 import ThemBaiGiangPage from './pages/them_bai_giang'
 import { QuanLyBaiGiangKhoaHocPage } from './pages/quan_ly_bai_giang'
 import { QuanLyBaiTapPage } from './pages/quan_ly_bai_tap'
+import { TaoBaiTapPage } from './pages/quan_ly_bai_tap/tao_bai_tap'
 import { HomePage } from './pages/home/HomePage'
 import { AboutPage } from './pages/about/AboutPage'
 import { EbooksPage } from './pages/ebooks/EbooksPage'
@@ -17,6 +18,7 @@ import { CourseDetailPage } from './pages/courses/CourseDetailPage'
 import { CourseListPage } from './pages/courses/CourseListPage'
 import { StudentCoursesPage } from './pages/courses/StudentCoursesPage'
 import { StudentCourseDetailPage } from './pages/courses/StudentCourseDetailPage'
+import { StudentCourseExercisesPage } from './pages/courses/StudentCourseExercisesPage'
 import { CheckoutPage } from './pages/checkout/CheckoutPage'
 import { CheckoutSuccessPage } from './pages/checkout/CheckoutSuccessPage'
 import { WorkshopsPage } from './pages/workshops/WorkshopsPage'
@@ -231,6 +233,10 @@ function AppRoutes() {
     case '/admin/exercises':
       page = <QuanLyBaiTapPage />
       break
+    case '/admin/exercises/new':
+    case '/teacher/exercises/new':
+      page = <TaoBaiTapPage />
+      break
     case '/admin/lessons':
       // Quản lý bài giảng của một khóa học (?courseId=...)
       page = <QuanLyBaiGiangKhoaHocPage />
@@ -303,6 +309,18 @@ function AppRoutes() {
       break
     default:
       {
+        const studentExerciseRoute = pathname.match(
+          /^\/(?:student\/courses?|my-courses|khoa-hoc-cua-toi)\/([^/]+)\/exercises$/
+        )
+        if (studentExerciseRoute && studentExerciseRoute[1]) {
+          page = (
+            <StudentCourseExercisesPage
+              courseSlug={decodeURIComponent(studentExerciseRoute[1])}
+            />
+          )
+          break
+        }
+
         const studentCourseRoute = pathname.match(
           /^\/(?:student\/courses?|my-courses|khoa-hoc-cua-toi)\/([^/]+)$/
         )

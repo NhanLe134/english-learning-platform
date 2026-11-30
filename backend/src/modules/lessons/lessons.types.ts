@@ -35,10 +35,12 @@ export interface LessonItem {
   course_id: string
   title: string
   description: string | null
-  /** Học viên: undefined (thay bằng video_token) */
+  /** Học viên: undefined (thay bằng video_token hoặc video_provider='drive') */
   video_url?: string | null
-  /** Chỉ có trong response dành cho học viên: video_url đã xáo trộn */
+  /** Chỉ có trong response dành cho học viên (YouTube/direct): video_url đã xáo trộn */
   video_token?: string
+  /** Loại nguồn video (Google Drive không gửi URL/token gốc về trình duyệt học viên) */
+  video_provider?: 'youtube' | 'drive' | 'direct' | null
   duration_seconds: number | null
   sort_order: number
   status: LessonStatus

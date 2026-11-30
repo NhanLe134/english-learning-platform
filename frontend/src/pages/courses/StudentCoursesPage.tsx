@@ -256,6 +256,12 @@ export const StudentCoursesPage: React.FC = () => {
     window.location.assign(`/student/courses/${encodeURIComponent(course.slug || course.id)}`)
   }
 
+  const handleDoExercise = (course: MyCourse) => {
+    window.location.assign(
+      `/student/courses/${encodeURIComponent(course.slug || course.id)}/exercises`
+    )
+  }
+
   const handleViewOtherCourseDetail = (selectedCourse: OtherCourse) => {
     window.location.assign(`/courses/${encodeURIComponent(selectedCourse.slug || selectedCourse.id)}`)
   }
@@ -380,6 +386,7 @@ export const StudentCoursesPage: React.FC = () => {
                         course={course}
                         onContinue={handleContinueCourse}
                         onReview={handleReviewCourse}
+                        onDoExercise={handleDoExercise}
                       />
                     ))
                   ) : (

@@ -9,6 +9,7 @@ export interface StudentLessonItem {
   title: string
   description: string | null
   videoUrl: string | null
+  videoProvider?: 'youtube' | 'drive' | 'direct' | null
   thumbnailUrl?: string | null
   duration: string
   durationSeconds: number

@@ -820,10 +820,70 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
   const driveEmbedUrl = !currentYouTubeId
     ? extractGoogleDriveEmbedUrl(currentLessonItem?.videoUrl)
     : null
-  const isGoogleDriveVideo = Boolean(driveEmbedUrl && currentLessonItem?.videoUrl)
-  const isHtml5Video = Boolean(currentLessonItem?.videoUrl && !currentYouTubeId)
+  const isGoogleDriveVideo = Boolean(
+    currentLessonItem &&
+      (currentLessonItem.videoProvider === 'drive' || (driveEmbedUrl && currentLessonItem.videoUrl))
+  )
+  const isHtml5Video = Boolean(
+    currentLessonItem &&
+      !currentYouTubeId &&
+      (isGoogleDriveVideo || Boolean(currentLessonItem.videoUrl))
+  )
   const [driveStreamUrl, setDriveStreamUrl] = useState<string | null>(null)
   const [driveStreamLoading, setDriveStreamLoading] = useState(false)
+  const [devToolsBlocked, setDevToolsBlocked] = useState(false)
+
+  // Layer 2 Deterrence: block common DevTools/source shortcuts & pause/blur video if docked DevTools opens on desktop
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase()
+      const isF12 = event.key === 'F12'
+      const isInspectCombo =
+        (event.ctrlKey || event.metaKey) &&
+        (event.shiftKey || event.altKey) &&
+        (key === 'i' || key === 'j' || key === 'c')
+      const isViewSourceOrSave = (event.ctrlKey || event.metaKey) && (key === 'u' || key === 's')
+      if (isF12 || isInspectCombo || isViewSourceOrSave) {
+        event.preventDefault()
+        event.stopPropagation()
+        showToastRef.current('Nội dung bài giảng được bảo vệ bản quyền.')
+      }
+    }
+
+    const checkDockedDevTools = () => {
+      if (typeof window === 'undefined') return
+      // Only check on desktop non-fullscreen viewports to avoid mobile/zoom false positives
+      if (window.innerWidth < 768 || document.fullscreenElement) {
+        setDevToolsBlocked(false)
+        return
+      }
+      const widthGap = window.outerWidth - window.innerWidth
+      const heightGap = window.outerHeight - window.innerHeight
+      const isOpen = widthGap > 180 || heightGap > 220
+      setDevToolsBlocked(isOpen)
+      if (isOpen) {
+        try {
+          playerRef.current?.pauseVideo?.()
+        } catch {
+          // ignore
+        }
+        if (videoRef.current && !videoRef.current.paused) {
+          videoRef.current.pause()
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown, true)
+    window.addEventListener('resize', checkDockedDevTools)
+    const poll = window.setInterval(checkDockedDevTools, 1500)
+    checkDockedDevTools()
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true)
+      window.removeEventListener('resize', checkDockedDevTools)
+      window.clearInterval(poll)
+    }
+  }, [])
 
   // Fetch signed backend Range-streaming URL for Google Drive lessons so they run inside HTML5 <video> + VideoWatchTracker
   useEffect(() => {
@@ -1048,7 +1108,8 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
               lessonNumber: numberCounter++,
               title: l.title,
               description: l.description,
-              videoUrl: giaiMaVideoToken(l.video_token ?? l.video_url),
+              videoUrl: l.video_provider === 'drive' ? null : giaiMaVideoToken(l.video_token ?? l.video_url),
+              videoProvider: l.video_provider ?? null,
               thumbnailUrl: l.thumbnail_url || null,
               duration: formatLessonDuration(l.duration_seconds),
               durationSeconds: l.duration_seconds || 0,
@@ -1346,7 +1407,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                     const tick = trackerRef.current.onTimeSample(cur, Date.now(), rate)
                     if (tick.seekBlocked) {
                       playerRef.current.seekTo?.(tick.revertToSeconds, true)
-                      showToastRef.current('Không thể tua nhanh hoặc kéo thanh thời gian video.')
                     }
                     applyLiveTrackerSnapshotRef.current(
                       lessonId,
@@ -1686,7 +1746,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
 
       if (targetSeconds > maxSeekable + 0.5) {
         if (allowBlockedToast) {
-          showToast('Không thể tua vượt quá thời lượng video đã xem.')
         }
         return
       }
@@ -1694,7 +1753,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
       const seekSuccess = trackerRef.current.beginAuthorizedSeek(targetSeconds, Date.now(), true)
       if (!seekSuccess) {
         if (allowBlockedToast) {
-          showToast('Không thể tua vượt quá thời lượng video đã xem.')
         }
         return
       }
@@ -1753,7 +1811,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
         if (target > maxSeekable + 0.5) {
           if (!scrubberBlockedToastShownRef.current) {
             scrubberBlockedToastShownRef.current = true
-            showToast('Không thể tua vượt quá thời lượng video đã xem.')
           }
           return
         }
@@ -1883,7 +1940,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
             : videoCurrentTimeRef.current + (key === 'l' || key === 'L' ? 10 : 5)
 
         if (target > maxSeekable + 0.5 || !trackerRef.current.beginAuthorizedSeek(target, Date.now(), true)) {
-          showToastRef.current('Không thể tua vượt quá thời lượng video đã xem.')
           return
         }
 
@@ -1917,7 +1973,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
       if (blockedSpeedKeys.has(key)) {
         e.preventDefault()
         e.stopPropagation()
-        showToastRef.current('Không thể thay đổi tốc độ video.')
         return
       }
 
@@ -2261,7 +2316,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
         <div className="student-breadcrumb-row">
           <nav aria-label="Điều hướng đường dẫn" className="student-breadcrumbs">
             <a href="/student/courses" className="student-breadcrumb-link">
-              🎓 Khóa Học Của Tôi
+              Khóa Học Của Tôi
             </a>
             <span className="student-breadcrumb-separator">›</span>
             <a href="/student/courses" className="student-breadcrumb-link">
@@ -2345,7 +2400,10 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                 }}
               >
                 {/* Video screen surface */}
-                <div className="video-screen-content">
+                <div
+                  className={`video-screen-content${devToolsBlocked ? ' video-devtools-blurred' : ''}`}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
                   {playerError ? (
                     <div className="h-full w-full rounded-2xl bg-slate-900 flex flex-col items-center justify-center p-6 text-center text-white">
                       <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mb-3">
@@ -2366,20 +2424,10 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                         >
                           Thử tải lại video
                         </button>
-                        {currentLessonItem?.videoUrl && (
-                          <a
-                            href={currentLessonItem.videoUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 transition-colors"
-                          >
-                            Mở video trên tab mới ↗
-                          </a>
-                        )}
                       </div>
                     </div>
                   ) : currentYouTubeId ? (
-                    <div ref={ytHostRef} className="h-full w-full" />
+                    <div ref={ytHostRef} className="yt-player-crop-host" />
                   ) : isGoogleDriveVideo && (driveStreamLoading || !html5VideoSrc) ? (
                     <div className="h-full w-full rounded-2xl bg-slate-900 flex flex-col items-center justify-center p-6 text-center text-white">
                       <LoaderCircle size={28} className="animate-spin text-brand-500 mb-3" />
@@ -2442,7 +2490,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                         const check = trackerRef.current.onSeeking(target.currentTime, Date.now())
                         if (!check.allowed) {
                           target.currentTime = check.revertToSeconds
-                          showToast('Không thể tua nhanh hoặc kéo thanh thời gian video.')
                         }
                       }}
                       onRateChange={(e) => {
@@ -2519,7 +2566,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                         )
                         if (tick.seekBlocked) {
                           target.currentTime = tick.revertToSeconds
-                          showToast('Không thể tua nhanh hoặc kéo thanh thời gian video.')
                         }
                         applyLiveTrackerSnapshot(
                           currentLessonItem.id,
@@ -2569,6 +2615,15 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                     </>
                   )}
                 </div>
+
+                {/* DevTools Protection Overlay */}
+                {devToolsBlocked && (currentYouTubeId || isHtml5Video) && !playerError && (
+                  <div className="video-devtools-overlay" role="alert">
+                    <AlertTriangle size={28} className="text-amber-400 mb-2" />
+                    <h3>Nội dung bài giảng đang được bảo vệ</h3>
+                    <p>Vui lòng đóng công cụ nhà phát triển (DevTools / F12) để tiếp tục xem bài giảng.</p>
+                  </div>
+                )}
 
                 {/* Interaction shield blocks native iframe seeking, context menu, and double-tap skips */}
                 {(currentYouTubeId || isHtml5Video) && !playerError && !isExerciseOpen && (
@@ -2628,9 +2683,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                         <span
                           className="flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-sm px-3 py-1 text-xs font-medium text-white/85"
                           title="Bài kiểm tra chỉ tự động mở khi bạn xem hết video"
-                        >
-                          Xem hết video để tự động mở bài tập ({videoWatchedPercent}%)
-                        </span>
+                        > </span>
                       )}
                     </div>
                   </div>
@@ -2852,20 +2905,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                   role="tab"
                   aria-selected={activeTab === 'objectives'}
                 >
-                  <span>Mục Tiêu Bài Học & Ghi Chú</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`course-tab-btn ${activeTab === 'attachments' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('attachments')}
-                  role="tab"
-                  aria-selected={activeTab === 'attachments'}
-                >
-                  <span>Tài Liệu Đính Kèm (PDF, Âm thanh MP3)</span>
-                  <span className="tab-count-badge">
-                    {currentLessonItem?.materials?.length || 0}
-                  </span>
+                  <span>Mục tiêu bài học</span>
                 </button>
               </div>
 
@@ -2886,90 +2926,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                     </div>
                   </div>
                 )}
-
-                {activeTab === 'attachments' && (
-                  <div className="flex flex-col gap-3">
-                    {currentLessonItem?.materials && currentLessonItem.materials.length > 0 ? (
-                      currentLessonItem.materials.map((file) => (
-                        <div
-                          key={file.id}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-brand-600">
-                              {file.file_type.toLowerCase().includes('pdf') ? (
-                                <FileText size={18} />
-                              ) : file.file_type.toLowerCase().includes('mp3') ? (
-                                <FileAudio size={18} />
-                              ) : (
-                                <Download size={18} />
-                              )}
-                            </span>
-                            <span>
-                              <strong className="block text-xs text-ink-900">{file.name}</strong>
-                              <small className="text-ink-500">
-                                Định dạng {file.file_type.toUpperCase()}
-                              </small>
-                            </span>
-                          </div>
-                          <a
-                            href={file.file_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-ink-700 hover:text-brand-600 transition-colors"
-                          >
-                            <Download size={13} /> Tải về
-                          </a>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="p-8 text-center text-xs text-ink-500 rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
-                        Bài giảng này chưa có tài liệu đính kèm từ giảng viên.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {activeTab === 'discussion' && (
-                  <div className="flex flex-col gap-4">
-                    {comments.length > 0 ? (
-                      <div className="flex flex-col gap-3">
-                        {comments.map((comment) => (
-                          <article key={comment.id} className="rounded-xl border border-gray-100 p-4">
-                            <div className="mb-1 flex items-center justify-between gap-2">
-                              <strong className="text-xs text-ink-900">
-                                {comment.author}{' '}
-                                <span className="font-normal text-ink-500">· {comment.role}</span>
-                              </strong>
-                              <span className="text-[11px] text-ink-500">{comment.time}</span>
-                            </div>
-                            <p className="text-sm text-ink-700">{comment.content}</p>
-                          </article>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-8 text-center text-xs text-ink-500 rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
-                        Chưa có câu hỏi hoặc thảo luận nào cho bài giảng này.
-                      </div>
-                    )}
-                    <form onSubmit={handleAddComment} className="flex flex-col gap-2">
-                      <label htmlFor="course-comment" className="text-xs font-bold text-ink-700">
-                        Đặt câu hỏi hoặc chia sẻ
-                      </label>
-                      <textarea
-                        id="course-comment"
-                        value={commentText}
-                        onChange={(event) => setCommentText(event.target.value)}
-                        rows={3}
-                        className="w-full rounded-xl border border-gray-200 p-3 text-sm"
-                        placeholder="Viết bình luận của bạn..."
-                      />
-                      <button type="submit" className="btn-submit-quiz self-end">
-                        Gửi bình luận
-                      </button>
-                    </form>
-                  </div>
-                )}
               </div>
             </section>
           </div>
@@ -2979,16 +2935,9 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
             <div className="curriculum-header-row">
               <h2 className="curriculum-title-text">
                 <BookOpen size={18} className="text-brand-600" />
-                <span>Danh Sách Bài Học</span>
+                <span>Danh sách bài học</span>
               </h2>
               <span className="curriculum-total-chip">{actualTotalLessons} bài</span>
-            </div>
-
-            {/* Note banner */}
-            <div className="curriculum-notice-banner">
-              <span>
-                Học viên có thể tự do mở bất kỳ bài học nào để học tập theo lộ trình cá nhân.
-              </span>
             </div>
 
             {/* Lessons List Stack */}

@@ -102,6 +102,21 @@ export class CourseService {
     }
     const course = await this.repository.findPublishedCourse(identifier, isId)
     if (!course) return null
+    const sanitizePublicLessonThumbnail = (url: string | null | undefined): string | null => {
+      if (!url || typeof url !== 'string') return null
+      const trimmed = url.trim()
+      if (!trimmed) return null
+      try {
+        const host = new URL(trimmed).hostname.toLowerCase()
+        if (host === 'img.youtube.com' || host === 'i.ytimg.com' || host.endsWith('.ytimg.com')) {
+          return null
+        }
+        return trimmed
+      } catch {
+        return null
+      }
+    }
+
     return {
       ...course,
       topics: course.topics.map((topic) => ({
@@ -111,7 +126,7 @@ export class CourseService {
           title: lesson.title,
           description: lesson.description ?? null,
           duration_seconds: lesson.duration_seconds ?? null,
-          thumbnail_url: lesson.thumbnail_url ?? null,
+          thumbnail_url: sanitizePublicLessonThumbnail(lesson.thumbnail_url),
           sort_order: lesson.sort_order,
         })),
       })),

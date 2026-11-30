@@ -118,7 +118,7 @@ export function QuizBuilderSection({ questions, onChange, error }: QuizBuilderSe
 
       <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
         Câu hỏi sẽ được lưu cùng lần khi bạn bấm "Lưu bản nháp" hoặc "Xuất bản bài giảng" phía trên.
-        Học viên trả lời đúng từ 60% số câu trở lên thì bài học được tính là hoàn thành.
+        Học viên trả lời đúng từ 80% số câu trở lên thì bài học được tính là hoàn thành.
       </p>
     </SectionCard>
   )

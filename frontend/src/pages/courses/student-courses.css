@@ -979,6 +979,37 @@
   padding-top: 4px;
 }
 
+.my-course-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-do-exercise {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #F7B4B9;
+  background: #FEF1F2;
+  color: var(--color-brand-600, #C8102E);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.btn-do-exercise:hover {
+  background: #FDE2E5;
+  border-color: var(--color-brand-600, #C8102E);
+  color: var(--color-brand-700, #A30D26);
+}
+
 .my-course-next-lesson {
   display: flex;
   align-items: center;
@@ -1749,6 +1780,13 @@
     padding-top: 6px;
   }
 
+  .my-course-action-buttons {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-do-exercise,
   .btn-continue-course,
   .btn-review-course {
     width: 100%;

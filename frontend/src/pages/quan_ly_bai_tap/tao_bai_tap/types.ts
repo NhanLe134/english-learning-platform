@@ -1,0 +1,199 @@
+export type ImplementedQuestionType = 'matching' | 'sentence_order'
+export type AllExerciseQuestionType =
+  | 'multiple_choice'
+  | 'fill_blank'
+  | ImplementedQuestionType
+
+export type SentenceSplitMode = 'word' | 'phrase'
+export type AdminExerciseStatus = 'draft' | 'published'
+
+export interface MatchingPairItem {
+  id: string
+  left: string
+  right: string
+}
+
+export interface MatchingQuestionDraft {
+  id: string
+  type: 'matching'
+  label: string
+  pairs: MatchingPairItem[]
+}
+
+export interface SentenceOrderQuestionDraft {
+  id: string
+  type: 'sentence_order'
+  label: string
+  sentence: string
+  splitMode: SentenceSplitMode
+  shuffledTokens: string[]
+}
+
+export type ExerciseQuestionDraft = MatchingQuestionDraft | SentenceOrderQuestionDraft
+
+export interface SavedAdminExercise {
+  id: string
+  courseId: string
+  courseName: string
+  title: string
+  status: AdminExerciseStatus
+  questions: ExerciseQuestionDraft[]
+  updatedAt: string
+}
+
+export function createLocalId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+}
+
+/**
+ * Tách câu tiếng Anh chuẩn thành danh sách từ đơn hoặc cụm từ.
+ * - `word`: tách theo khoảng trắng.
+ * - `phrase`: tách theo dấu `/` (hoặc `|`); nếu chưa nhập dấu phân tách thì tự tách thành cụm 2 từ.
+ */
+export function splitSentenceTokens(sentence: string, mode: SentenceSplitMode): string[] {
+  const trimmed = sentence.trim()
+  if (!trimmed) return []
+
+  if (mode === 'phrase') {
+    if (trimmed.includes('/') || trimmed.includes('|')) {
+      return trimmed
+        .split(/[/|]+/)
+        .map((chunk) => chunk.trim())
+        .filter(Boolean)
+    }
+    const words = trimmed.split(/\s+/).filter(Boolean)
+    if (words.length <= 2) return words
+    const phrases: string[] = []
+    for (let i = 0; i < words.length; i += 2) {
+      phrases.push(words.slice(i, i + 2).join(' '))
+    }
+    return phrases
+  }
+
+  return trimmed.split(/\s+/).filter(Boolean)
+}
+
+/** Xáo trộn mảng token và ưu tiên khác thứ tự gốc nếu có từ 2 phần tử trở lên */
+export function shuffleTokens(tokens: string[]): string[] {
+  if (tokens.length <= 1) return [...tokens]
+
+  const copy = [...tokens]
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const temp = copy[i]!
+      copy[i] = copy[j]!
+      copy[j] = temp
+    }
+    const isSameOrder = copy.every((item, idx) => item === tokens[idx])
+    if (!isSameOrder) break
+  }
+  return copy
+}
+
+export function createEmptyMatchingQuestion(): MatchingQuestionDraft {
+  return {
+    id: createLocalId('q-match'),
+    type: 'matching',
+    label: 'Nối cặp từ tương ứng',
+    pairs: [
+      { id: createLocalId('pair'), left: '', right: '' },
+      { id: createLocalId('pair'), left: '', right: '' },
+    ],
+  }
+}
+
+export function createEmptySentenceOrderQuestion(): SentenceOrderQuestionDraft {
+  return {
+    id: createLocalId('q-order'),
+    type: 'sentence_order',
+    label: 'Sắp xếp câu',
+    sentence: '',
+    splitMode: 'word',
+    shuffledTokens: [],
+  }
+}
+
+export function validateExerciseBeforeSave(
+  title: string,
+  questions: ExerciseQuestionDraft[]
+): string | null {
+  if (!title.trim()) {
+    return 'Vui lòng nhập tên bài tập.'
+  }
+  if (questions.length === 0) {
+    return 'Bài tập cần có ít nhất 1 câu hỏi.'
+  }
+
+  for (let i = 0; i < questions.length; i += 1) {
+    const q = questions[i]!
+    const num = i + 1
+    if (q.type === 'matching') {
+      if (q.pairs.length < 2) {
+        return `Câu ${num}: dạng Nối cặp cần ít nhất 2 cặp từ/câu.`
+      }
+      const hasIncomplete = q.pairs.some((p) => !p.left.trim() || !p.right.trim())
+      if (hasIncomplete) {
+        return `Câu ${num}: vui lòng nhập đầy đủ cả 2 cột cho tất cả các cặp nối.`
+      }
+    } else {
+      const tokens = splitSentenceTokens(q.sentence, q.splitMode)
+      if (tokens.length < 2) {
+        return `Câu ${num}: vui lòng nhập câu tiếng Anh có ít nhất 2 ${
+          q.splitMode === 'phrase' ? 'cụm từ' : 'từ'
+        }.`
+      }
+    }
+  }
+
+  return null
+}
+
+const STORAGE_KEY = 'yev_admin_created_exercises_v1'
+
+export function readAllSavedAdminExercises(): SavedAdminExercise[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const parsed = raw ? (JSON.parse(raw) as SavedAdminExercise[]) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function readSavedAdminExercisesByCourse(courseId: string): SavedAdminExercise[] {
+  if (!courseId) return []
+  return readAllSavedAdminExercises().filter((item) => item.courseId === courseId)
+}
+
+export function getSavedAdminExerciseById(exerciseId: string): SavedAdminExercise | null {
+  if (!exerciseId) return null
+  return readAllSavedAdminExercises().find((item) => item.id === exerciseId) ?? null
+}
+
+export function deleteSavedAdminExercise(exerciseId: string): void {
+  if (typeof window === 'undefined' || !exerciseId) return
+  try {
+    const list = readAllSavedAdminExercises().filter((item) => item.id !== exerciseId)
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function persistAdminExercise(exercise: SavedAdminExercise): void {
+  if (typeof window === 'undefined') return
+  try {
+    const list = readAllSavedAdminExercises()
+    const existingIdx = list.findIndex((item) => item.id === exercise.id)
+    if (existingIdx >= 0) {
+      list[existingIdx] = exercise
+    } else {
+      list.unshift(exercise)
+    }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    // Ignore storage quota errors
+  }
+}

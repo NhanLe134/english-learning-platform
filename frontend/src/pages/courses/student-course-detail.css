@@ -484,7 +484,25 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   background: #090D16;
+}
+
+/* Đẩy thanh tiêu đề/Share (trên) và logo Xem trên YouTube/time (dưới) vào vùng letterbox ngoài khung 16:9 mà không cắt hình video */
+.yt-player-crop-host {
+  position: absolute;
+  left: 0;
+  top: -80px;
+  width: 100%;
+  height: calc(100% + 160px);
+  pointer-events: none;
+}
+
+.yt-player-crop-host iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
 }
 
 .video-bg-img {
@@ -614,8 +632,8 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 10;
-  width: 64px;
-  height: 64px;
+  width: 78px;
+  height: 78px;
   border-radius: 9999px;
   background: var(--color-brand-600, #C8102E);
   color: #FFFFFF;
@@ -1622,4 +1640,39 @@
 .exercise-popup-close:hover {
   color: #c8102e;
   background: #f3f4f6;
+}
+
+/* Layer 2 Video Protection: DevTools Deterrence */
+.video-devtools-blurred {
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.video-devtools-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  color: #ffffff;
+}
+
+.video-devtools-overlay h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.video-devtools-overlay p {
+  margin: 0;
+  max-width: 380px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
 }

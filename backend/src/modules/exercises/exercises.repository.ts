@@ -11,7 +11,7 @@ import type {
 } from './exercises.types.js'
 
 export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface ExerciseRow {
   id: string
@@ -193,6 +193,55 @@ export class ExercisesRepository {
       }
     }
 
+    if (row.question_type === 'matching') {
+      const rawPairs = Array.isArray(payload.pairs) ? payload.pairs : []
+      const pairs = rawPairs
+        .map((pair, idx) => {
+          const obj = pair && typeof pair === 'object' ? (pair as Record<string, unknown>) : {}
+          const left = typeof obj.left === 'string' ? obj.left.trim() : ''
+          const right = typeof obj.right === 'string' ? obj.right.trim() : ''
+          if (!left || !right) return null
+          return {
+            id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `l-${idx + 1}`,
+            right_id:
+              typeof obj.right_id === 'string' && obj.right_id.trim()
+                ? obj.right_id.trim()
+                : `r-${idx + 1}`,
+            left,
+            right,
+          }
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+
+      return {
+        id: row.id,
+        sort_order: sortOrder,
+        question_type: 'matching',
+        content: row.content,
+        points,
+        pairs,
+      }
+    }
+
+    if (row.question_type === 'reorder') {
+      const sentence = typeof payload.sentence === 'string' ? payload.sentence : ''
+      const splitMode = payload.split_mode === 'phrase' ? 'phrase' : 'word'
+      const correctTokens = Array.isArray(payload.correct_tokens)
+        ? payload.correct_tokens.map((t) => String(t).trim()).filter(Boolean)
+        : sentence.trim().split(/\s+/).filter(Boolean)
+
+      return {
+        id: row.id,
+        sort_order: sortOrder,
+        question_type: 'reorder',
+        content: row.content,
+        points,
+        sentence,
+        split_mode: splitMode,
+        correct_tokens: correctTokens,
+      }
+    }
+
     return null
   }
 
@@ -205,9 +254,28 @@ export class ExercisesRepository {
       }
     }
 
+    if (question.question_type === 'fill_blank') {
+      return {
+        blanks: question.blanks.map((b) => ({ accepted_answers: b.accepted_answers })),
+        case_sensitive: Boolean(question.case_sensitive),
+      }
+    }
+
+    if (question.question_type === 'matching') {
+      return {
+        pairs: question.pairs.map((p, idx) => ({
+          id: p.id?.trim() || `l-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`,
+          right_id: p.right_id?.trim() || `r-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`,
+          left: p.left,
+          right: p.right,
+        })),
+      }
+    }
+
     return {
-      blanks: question.blanks.map((b) => ({ accepted_answers: b.accepted_answers })),
-      case_sensitive: Boolean(question.case_sensitive),
+      sentence: question.sentence,
+      split_mode: question.split_mode,
+      correct_tokens: question.correct_tokens,
     }
   }
 

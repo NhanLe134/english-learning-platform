@@ -2,12 +2,42 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import type { NextFunction, Request, Response } from 'express'
+import { env } from '../../config/env.js'
 import { LessonRequestError } from './lessons.errors.js'
 import { lessonsService } from './lessons.service.js'
 import type { AuthenticatedUser } from './lessons.types.js'
 
 const VALID_RANGE_HEADER = /^bytes=\d*-\d*$/i
 const UPSTREAM_STREAM_TIMEOUT_MS = 25000
+
+function isAllowedStreamOrigin(req: Request): boolean {
+  const allowedOrigins = new Set<string>()
+  for (const candidate of [env.frontendUrl, env.apiOrigin]) {
+    if (!candidate) continue
+    try {
+      allowedOrigins.add(new URL(candidate).origin)
+    } catch {
+      // ignore invalid config
+    }
+  }
+  const originHeader = req.get('origin')
+  if (originHeader) {
+    try {
+      return allowedOrigins.has(new URL(originHeader).origin)
+    } catch {
+      return false
+    }
+  }
+  const refererHeader = req.get('referer')
+  if (refererHeader) {
+    try {
+      return allowedOrigins.has(new URL(refererHeader).origin)
+    } catch {
+      return false
+    }
+  }
+  return true
+}
 
 function getAuthUser(response: Response): AuthenticatedUser {
   const user = response.locals.authUser as { id?: unknown; role?: unknown } | undefined
@@ -207,6 +237,10 @@ export class LessonsController {
     req.on('close', onClientClose)
 
     try {
+      if (!isAllowedStreamOrigin(req)) {
+        res.status(403).json({ success: false, error: 'Cross-site video hotlinking is not allowed.' })
+        return
+      }
       const lessonId = String(req.params.lessonId || '')
       const token = typeof req.query.token === 'string' ? req.query.token : ''
       const { downloadUrl } = await lessonsService.resolveGoogleDriveStream(lessonId, token)
