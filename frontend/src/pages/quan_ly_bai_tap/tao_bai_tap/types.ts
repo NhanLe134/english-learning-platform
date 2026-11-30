@@ -1,11 +1,33 @@
-export type ImplementedQuestionType = 'matching' | 'sentence_order'
-export type AllExerciseQuestionType =
+export type ImplementedQuestionType =
   | 'multiple_choice'
   | 'fill_blank'
-  | ImplementedQuestionType
+  | 'matching'
+  | 'sentence_order'
+export type AllExerciseQuestionType = ImplementedQuestionType
 
 export type SentenceSplitMode = 'word' | 'phrase'
 export type AdminExerciseStatus = 'draft' | 'published'
+
+export interface MultipleChoiceQuestionDraft {
+  id: string
+  type: 'multiple_choice'
+  label: string
+  allowMultiple: boolean
+  options: string[]
+  correctIndices: number[]
+}
+
+export interface FillBlankDraftItem {
+  acceptedAnswers: string[]
+}
+
+export interface FillBlankQuestionDraft {
+  id: string
+  type: 'fill_blank'
+  label: string
+  caseSensitive: boolean
+  blanks: FillBlankDraftItem[]
+}
 
 export interface MatchingPairItem {
   id: string
@@ -29,7 +51,11 @@ export interface SentenceOrderQuestionDraft {
   shuffledTokens: string[]
 }
 
-export type ExerciseQuestionDraft = MatchingQuestionDraft | SentenceOrderQuestionDraft
+export type ExerciseQuestionDraft =
+  | MultipleChoiceQuestionDraft
+  | FillBlankQuestionDraft
+  | MatchingQuestionDraft
+  | SentenceOrderQuestionDraft
 
 export interface SavedAdminExercise {
   id: string
@@ -91,6 +117,27 @@ export function shuffleTokens(tokens: string[]): string[] {
   return copy
 }
 
+export function createEmptyMultipleChoiceQuestion(): MultipleChoiceQuestionDraft {
+  return {
+    id: createLocalId('q-mc'),
+    type: 'multiple_choice',
+    label: '',
+    allowMultiple: false,
+    options: ['', '', '', ''],
+    correctIndices: [0],
+  }
+}
+
+export function createEmptyFillBlankQuestion(): FillBlankQuestionDraft {
+  return {
+    id: createLocalId('q-fill'),
+    type: 'fill_blank',
+    label: '',
+    caseSensitive: false,
+    blanks: [{ acceptedAnswers: [] }],
+  }
+}
+
 export function createEmptyMatchingQuestion(): MatchingQuestionDraft {
   return {
     id: createLocalId('q-match'),
@@ -128,7 +175,37 @@ export function validateExerciseBeforeSave(
   for (let i = 0; i < questions.length; i += 1) {
     const q = questions[i]!
     const num = i + 1
-    if (q.type === 'matching') {
+    if (q.type === 'multiple_choice') {
+      if (!q.label.trim()) {
+        return `Câu ${num}: vui lòng nhập nội dung câu hỏi trắc nghiệm.`
+      }
+      const cleanedOptions = q.options.map((opt) => opt.trim())
+      if (cleanedOptions.length < 2 || cleanedOptions.some((opt) => !opt)) {
+        return `Câu ${num}: dạng Trắc nghiệm cần ít nhất 2 phương án và không được để trống.`
+      }
+      const validCorrect = q.correctIndices.filter(
+        (idx) => Number.isInteger(idx) && idx >= 0 && idx < cleanedOptions.length
+      )
+      if (validCorrect.length === 0) {
+        return `Câu ${num}: vui lòng chọn ít nhất 1 đáp án đúng.`
+      }
+      if (!q.allowMultiple && validCorrect.length > 1) {
+        return `Câu ${num}: chế độ chọn 1 đáp án chỉ được chọn duy nhất 1 đáp án đúng.`
+      }
+    } else if (q.type === 'fill_blank') {
+      if (!q.label.trim()) {
+        return `Câu ${num}: vui lòng nhập nội dung câu điền từ (dùng ___ cho chỗ trống).`
+      }
+      if (q.blanks.length === 0) {
+        return `Câu ${num}: câu điền từ cần ít nhất 1 chỗ trống.`
+      }
+      const emptyBlankIdx = q.blanks.findIndex(
+        (blank) => blank.acceptedAnswers.filter((ans) => ans.trim()).length === 0
+      )
+      if (emptyBlankIdx >= 0) {
+        return `Câu ${num} (chỗ trống ${emptyBlankIdx + 1}): vui lòng thêm ít nhất 1 đáp án đúng.`
+      }
+    } else if (q.type === 'matching') {
       if (q.pairs.length < 2) {
         return `Câu ${num}: dạng Nối cặp cần ít nhất 2 cặp từ/câu.`
       }

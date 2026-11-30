@@ -86,10 +86,60 @@ export function ExercisePreviewModal({
               className="rounded-2xl border border-[#E5E7EB] bg-white p-5"
             >
               <div className="mb-4 rounded-xl bg-[#C8102E] px-4 py-2.5 text-sm font-bold text-white">
-                Câu {idx + 1}: {question.label.trim() || (question.type === 'matching' ? 'Nối cặp từ tương ứng' : 'Sắp xếp câu')}
+                Câu {idx + 1}:{' '}
+                {question.label.trim() ||
+                  (question.type === 'multiple_choice'
+                    ? 'Câu hỏi trắc nghiệm'
+                    : question.type === 'fill_blank'
+                      ? 'Điền từ vào chỗ trống'
+                      : question.type === 'matching'
+                        ? 'Nối cặp từ tương ứng'
+                        : 'Sắp xếp câu')}
               </div>
 
-              {question.type === 'matching' ? (
+              {question.type === 'multiple_choice' ? (
+                <div className="space-y-2">
+                  {question.options.map((opt, optIdx) => {
+                    const letter = String.fromCharCode(65 + optIdx)
+                    const isCorrect = question.correctIndices.includes(optIdx)
+                    return (
+                      <div
+                        key={`${question.id}-prev-opt-${optIdx}`}
+                        className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm ${
+                          isCorrect
+                            ? 'border-[#C8102E] bg-[#FEF1F2] font-semibold text-[#17181C]'
+                            : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#3D4046]'
+                        }`}
+                      >
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                            isCorrect ? 'bg-[#C8102E] text-white' : 'bg-white text-[#6B7076] ring-1 ring-[#D1D5DB]'
+                          }`}
+                        >
+                          {letter}
+                        </span>
+                        <span>{opt.trim() || `(Chưa nhập đáp án ${letter})`}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : question.type === 'fill_blank' ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm font-medium text-[#17181C]">
+                    {question.label.trim() || '(Chưa nhập câu điền từ)'}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {question.blanks.map((blank, bIdx) => (
+                      <span
+                        key={`${question.id}-prev-blank-${bIdx}`}
+                        className="rounded-full border border-[#F7B4B9] bg-[#FEF1F2] px-3 py-1 text-xs font-semibold text-[#C8102E]"
+                      >
+                        Ô {bIdx + 1}: {blank.acceptedAnswers.join(' / ') || '(Chưa có đáp án)'}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : question.type === 'matching' ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     {question.pairs.map((pair, pIdx) => (

@@ -20,10 +20,14 @@ import { TopHeader } from '../../quan_ly_nguoi_dung/components/TopHeader'
 import { exerciseApi } from '../services/exerciseApi'
 import type { ExerciseQuestionInput, SaveCourseExerciseInput } from '../types'
 import { ExercisePreviewModal } from './components/ExercisePreviewModal'
+import { FillBlankQuestionForm } from './components/FillBlankQuestionForm'
 import { MatchingQuestionForm } from './components/MatchingQuestionForm'
+import { MultipleChoiceQuestionForm } from './components/MultipleChoiceQuestionForm'
 import { SentenceOrderQuestionForm } from './components/SentenceOrderQuestionForm'
 import {
+  createEmptyFillBlankQuestion,
   createEmptyMatchingQuestion,
+  createEmptyMultipleChoiceQuestion,
   createEmptySentenceOrderQuestion,
   shuffleTokens,
   splitSentenceTokens,
@@ -46,13 +50,13 @@ const QUESTION_TYPE_OPTIONS: QuestionTypeCardOption[] = [
     type: 'multiple_choice',
     title: 'Trắc nghiệm',
     description: 'Chọn 1 hoặc nhiều đáp án đúng',
-    implemented: false,
+    implemented: true,
   },
   {
     type: 'fill_blank',
     title: 'Điền từ',
     description: 'Điền từ vào chỗ trống kèm gợi ý',
-    implemented: false,
+    implemented: true,
   },
   {
     type: 'matching',
@@ -68,6 +72,13 @@ const QUESTION_TYPE_OPTIONS: QuestionTypeCardOption[] = [
   },
 ]
 
+function createEmptyQuestionByType(type: ImplementedQuestionType): ExerciseQuestionDraft {
+  if (type === 'multiple_choice') return createEmptyMultipleChoiceQuestion()
+  if (type === 'fill_blank') return createEmptyFillBlankQuestion()
+  if (type === 'matching') return createEmptyMatchingQuestion()
+  return createEmptySentenceOrderQuestion()
+}
+
 function readQueryParams(): { courseId: string; courseName: string; exerciseId: string } {
   const params = new URLSearchParams(window.location.search)
   return {
@@ -78,6 +89,12 @@ function readQueryParams(): { courseId: string; courseName: string; exerciseId: 
 }
 
 function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
+  if (question.type === 'multiple_choice') {
+    return !question.label.trim() && question.options.every((opt) => !opt.trim())
+  }
+  if (question.type === 'fill_blank') {
+    return !question.label.trim() && question.blanks.every((b) => b.acceptedAnswers.length === 0)
+  }
   if (question.type === 'matching') {
     return question.pairs.every((p) => !p.left.trim() && !p.right.trim())
   }
@@ -121,7 +138,27 @@ export function TaoBaiTapPage() {
         setExerciseTitle(detail.title)
         const mapped: ExerciseQuestionDraft[] = []
         for (const q of detail.questions) {
-          if (q.question_type === 'matching' && Array.isArray(q.pairs)) {
+          if (q.question_type === 'multiple_choice') {
+            mapped.push({
+              id: q.id,
+              type: 'multiple_choice',
+              label: q.content,
+              allowMultiple: Boolean(q.allow_multiple),
+              options: q.options.length >= 2 ? [...q.options] : ['', ''],
+              correctIndices: q.correct_indices ? [...q.correct_indices] : [0],
+            })
+          } else if (q.question_type === 'fill_blank') {
+            mapped.push({
+              id: q.id,
+              type: 'fill_blank',
+              label: q.content,
+              caseSensitive: Boolean(q.case_sensitive),
+              blanks:
+                q.blanks && q.blanks.length > 0
+                  ? q.blanks.map((b) => ({ acceptedAnswers: [...b.accepted_answers] }))
+                  : [{ acceptedAnswers: [] }],
+            })
+          } else if (q.question_type === 'matching' && Array.isArray(q.pairs)) {
             mapped.push({
               id: q.id,
               type: 'matching',
@@ -228,16 +265,12 @@ export function TaoBaiTapPage() {
     setQuestions((prev) => {
       const hasAnyOfType = prev.some((item) => item.type === type)
       if (hasAnyOfType) return prev
-      const starter =
-        type === 'matching' ? createEmptyMatchingQuestion() : createEmptySentenceOrderQuestion()
-      return [...prev, starter]
+      return [...prev, createEmptyQuestionByType(type)]
     })
   }
 
   const handleAddQuestion = (type: ImplementedQuestionType = selectedType) => {
-    const nextQuestion =
-      type === 'matching' ? createEmptyMatchingQuestion() : createEmptySentenceOrderQuestion()
-    setQuestions((prev) => [...prev, nextQuestion])
+    setQuestions((prev) => [...prev, createEmptyQuestionByType(type)])
     setFormError(null)
   }
 
@@ -292,6 +325,27 @@ export function TaoBaiTapPage() {
     }
 
     const questionInputs: ExerciseQuestionInput[] = targetQuestions.map((q) => {
+      if (q.type === 'multiple_choice') {
+        return {
+          question_type: 'multiple_choice',
+          content: q.label.trim(),
+          points: 10,
+          allow_multiple: q.allowMultiple,
+          options: q.options.map((opt) => opt.trim()),
+          correct_indices: q.correctIndices,
+        }
+      }
+      if (q.type === 'fill_blank') {
+        return {
+          question_type: 'fill_blank',
+          content: q.label.trim(),
+          points: 10,
+          blanks: q.blanks.map((b) => ({
+            accepted_answers: b.acceptedAnswers.map((a) => a.trim()).filter(Boolean),
+          })),
+          case_sensitive: q.caseSensitive,
+        }
+      }
       if (q.type === 'matching') {
         return {
           question_type: 'matching',
@@ -613,9 +667,15 @@ export function TaoBaiTapPage() {
                 </button>
               </section>
             ) : (
-              <section className="space-y-4" role="tabpanel" aria-label="Danh sách câu nối cặp">
+              <section className="space-y-4" role="tabpanel" aria-label="Danh sách câu hỏi">
                 {visibleQuestions.map((question, index) => {
-                  if (question.type !== 'matching') return null
+                  if (question.type === 'sentence_order') return null
+                  const placeholder =
+                    question.type === 'multiple_choice'
+                      ? 'Nhập nội dung câu hỏi trắc nghiệm...'
+                      : question.type === 'fill_blank'
+                        ? 'VD: She gave a very ___ explanation of the new rule.'
+                        : 'VD: Nối thành ngữ'
                   return (
                     <article
                       key={question.id}
@@ -631,8 +691,8 @@ export function TaoBaiTapPage() {
                             type="text"
                             value={question.label}
                             onChange={(e) => handleLabelChange(question.id, e.target.value)}
-                            aria-label={`Nhãn câu ${index + 1}`}
-                            placeholder="VD: Nối thành ngữ"
+                            aria-label={`Nội dung câu ${index + 1}`}
+                            placeholder={placeholder}
                             className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-[#17181C] outline-none transition-colors hover:border-[#E5E7EB] hover:bg-[#F9FAFB] focus:border-[#C8102E] focus:bg-white"
                           />
                         </div>
@@ -672,21 +732,43 @@ export function TaoBaiTapPage() {
                         </div>
                       </div>
 
-                      <MatchingQuestionForm
-                        question={question}
-                        onChange={handleUpdateQuestion}
-                      />
+                      {question.type === 'multiple_choice' && (
+                        <MultipleChoiceQuestionForm
+                          question={question}
+                          onChange={handleUpdateQuestion}
+                        />
+                      )}
+
+                      {question.type === 'fill_blank' && (
+                        <FillBlankQuestionForm
+                          question={question}
+                          onChange={handleUpdateQuestion}
+                        />
+                      )}
+
+                      {question.type === 'matching' && (
+                        <MatchingQuestionForm
+                          question={question}
+                          onChange={handleUpdateQuestion}
+                        />
+                      )}
                     </article>
                   )
                 })}
 
                 <button
                   type="button"
-                  onClick={() => handleAddQuestion('matching')}
+                  onClick={() => handleAddQuestion(selectedType)}
                   className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-[#D1D5DB] bg-white text-xs font-bold text-[#3D4046] transition-colors hover:border-[#C8102E] hover:bg-[#FEF1F2]/50 hover:text-[#C8102E]"
                 >
                   <Plus className="size-4" />
-                  <span>Thêm câu hỏi nối cặp</span>
+                  <span>
+                    {selectedType === 'multiple_choice'
+                      ? 'Thêm câu hỏi trắc nghiệm'
+                      : selectedType === 'fill_blank'
+                        ? 'Thêm câu hỏi điền từ'
+                        : 'Thêm câu hỏi nối cặp'}
+                  </span>
                 </button>
               </section>
             )}

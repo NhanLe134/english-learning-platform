@@ -385,9 +385,6 @@ export function QuanLyBaiGiangKhoaHocPage() {
                     {apiExercises.map((ex) => {
                       const isPublished = ex.status === 'published'
                       const isDraft = ex.status === 'draft'
-                      const isOnlyMcOrFill =
-                        ex.multiple_choice_count + ex.fill_blank_count === ex.question_count &&
-                        ex.question_count > 0
                       return (
                         <li
                           key={ex.id}
@@ -430,9 +427,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
                               title="Chỉnh sửa bài tập"
                               onClick={() =>
                                 window.location.assign(
-                                  isOnlyMcOrFill
-                                    ? `/admin/exercises?courseId=${encodeURIComponent(courseId)}`
-                                    : `${createExerciseHref}&exerciseId=${encodeURIComponent(ex.id)}`
+                                  `${createExerciseHref}&exerciseId=${encodeURIComponent(ex.id)}`
                                 )
                               }
                               className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-brand-600 hover:text-brand-600"
