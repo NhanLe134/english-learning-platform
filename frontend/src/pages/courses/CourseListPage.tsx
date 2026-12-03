@@ -188,7 +188,7 @@ export function CourseListPage() {
               </div>
             )}
             <span className="public-course-eyebrow"><GraduationCap size={16} /> CHƯƠNG TRÌNH ĐÀO TẠO</span>
-            <h1>Danh Sách Khóa Học</h1>
+            <h1>Danh sách khóa học</h1>
             <p>Chọn lộ trình phù hợp và bắt đầu hành trình chinh phục tiếng Anh của bạn.</p>
             <form className="public-course-search" onSubmit={submitSearch}>
             <label className="public-course-search-field">
@@ -202,7 +202,7 @@ export function CourseListPage() {
               />
             </label>
             
-            <button className="public-course-search-button" type="submit">Tìm Kiếm <ArrowRight size={17} /></button>
+            <button className="public-course-search-button" type="submit">Tìm kiếm <ArrowRight size={17} /></button>
             </form>
           </div>
         </section>
@@ -221,7 +221,7 @@ export function CourseListPage() {
             <div className="public-course-section-header">
               <div>
                 <span className="public-course-eyebrow">CHƯƠNG TRÌNH ĐÀO TẠO</span>
-                <h2 className="public-course-section-title">Danh Sách Khóa Học</h2>
+                <h2 className="public-course-section-title">Danh sách khóa học</h2>
               </div>
               {!loading && <span className="public-course-result-count">{visibleCourses.length} khóa học</span>}
             </div>

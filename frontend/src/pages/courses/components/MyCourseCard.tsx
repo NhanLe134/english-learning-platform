@@ -55,12 +55,12 @@ export const MyCourseCard: React.FC<MyCourseCardProps> = ({
             {isCompleted ? (
               <span className="my-course-status-chip-completed">
                 <CheckCircle2 size={12} />
-                Đã Hoàn Thành
+                Đã hoàn thành
               </span>
             ) : (
               <span className="my-course-status-indicator in-progress">
                 <span className="status-pulse-dot" />
-                Đang Học
+                Đang học
               </span>
             )}
             {course.lastActive && <span className="my-course-last-active">{course.lastActive}</span>}
@@ -148,7 +148,7 @@ export const MyCourseCard: React.FC<MyCourseCardProps> = ({
                 }}
               >
                 <ClipboardList size={13} />
-                Làm Bài Tập
+                Làm bài tập
               </button>
 
               {isCompleted ? (
@@ -165,7 +165,7 @@ export const MyCourseCard: React.FC<MyCourseCardProps> = ({
                   }}
                 >
                   <RotateCcw size={13} />
-                  Ôn Tập Khóa Học
+                  Ôn tập khóa học
                 </button>
               ) : (
                 <button
@@ -181,7 +181,7 @@ export const MyCourseCard: React.FC<MyCourseCardProps> = ({
                   }}
                 >
                   <Play size={12} fill="currentColor" />
-                  Tiếp Tục Học
+                  Tiếp tục học
                 </button>
               )}
             </div>

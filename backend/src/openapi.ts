@@ -45,7 +45,7 @@ const tags = [
   { name: 'Payments', description: 'Course payment orders, public status lookup, SSE updates, and SePay webhooks.' },
   { name: 'Payment Management', description: 'ADMIN-only payment order management, reconciliation, and audit.' },
   { name: 'Lessons', description: 'Curriculum topics, lessons, and learning material endpoints.' },
-  { name: 'Exercises', description: 'Course-level exercises (multiple choice & fill-in-the-blank) and auto-grading.' },
+  { name: 'Exercises', description: 'Course-level exercises (multiple choice, fill-in-the-blank, matching with text/image/audio, and sentence reorder) graded on a fixed 10-point scale.' },
 ]
 
 const adminSecurity = [{ bearerAuth: [] }]

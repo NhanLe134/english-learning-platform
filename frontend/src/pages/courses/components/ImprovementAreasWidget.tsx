@@ -21,7 +21,7 @@ export const ImprovementAreasWidget: React.FC<ImprovementAreasWidgetProps> = ({
             <Target size={18} />
           </div>
           <div className="widget-title-text">
-            <h3>Điểm Cần Cải Thiện</h3>
+            <h3>Điểm cần cải thiện</h3>
             <p>AI phân tích quá trình học của bạn</p>
           </div>
         </div>

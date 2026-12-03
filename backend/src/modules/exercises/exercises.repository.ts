@@ -200,7 +200,25 @@ export class ExercisesRepository {
           const obj = pair && typeof pair === 'object' ? (pair as Record<string, unknown>) : {}
           const left = typeof obj.left === 'string' ? obj.left.trim() : ''
           const right = typeof obj.right === 'string' ? obj.right.trim() : ''
-          if (!left || !right) return null
+          const leftImageUrl =
+            typeof obj.left_image_url === 'string' && obj.left_image_url.trim()
+              ? obj.left_image_url.trim()
+              : undefined
+          const leftAudioUrl =
+            typeof obj.left_audio_url === 'string' && obj.left_audio_url.trim()
+              ? obj.left_audio_url.trim()
+              : undefined
+          const rightImageUrl =
+            typeof obj.right_image_url === 'string' && obj.right_image_url.trim()
+              ? obj.right_image_url.trim()
+              : undefined
+          const rightAudioUrl =
+            typeof obj.right_audio_url === 'string' && obj.right_audio_url.trim()
+              ? obj.right_audio_url.trim()
+              : undefined
+          const hasLeft = Boolean(left || leftImageUrl || leftAudioUrl)
+          const hasRight = Boolean(right || rightImageUrl || rightAudioUrl)
+          if (!hasLeft || !hasRight) return null
           return {
             id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `l-${idx + 1}`,
             right_id:
@@ -209,6 +227,10 @@ export class ExercisesRepository {
                 : `r-${idx + 1}`,
             left,
             right,
+            ...(leftImageUrl ? { left_image_url: leftImageUrl } : {}),
+            ...(leftAudioUrl ? { left_audio_url: leftAudioUrl } : {}),
+            ...(rightImageUrl ? { right_image_url: rightImageUrl } : {}),
+            ...(rightAudioUrl ? { right_audio_url: rightAudioUrl } : {}),
           }
         })
         .filter((item): item is NonNullable<typeof item> => item !== null)
@@ -268,6 +290,10 @@ export class ExercisesRepository {
           right_id: p.right_id?.trim() || `r-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`,
           left: p.left,
           right: p.right,
+          ...(p.left_image_url ? { left_image_url: p.left_image_url } : {}),
+          ...(p.left_audio_url ? { left_audio_url: p.left_audio_url } : {}),
+          ...(p.right_image_url ? { right_image_url: p.right_image_url } : {}),
+          ...(p.right_audio_url ? { right_audio_url: p.right_audio_url } : {}),
         })),
       }
     }
@@ -335,7 +361,8 @@ export class ExercisesRepository {
 
   async listByCourse(
     courseId: string,
-    includeUnpublished: boolean
+    includeUnpublished: boolean,
+    studentId?: string
   ): Promise<CourseExerciseSummary[]> {
     const client = this.getClient()
     let query = client
@@ -389,6 +416,19 @@ export class ExercisesRepository {
       counts.set(typed.exercise_id, current)
     }
 
+    const completedExerciseIds = new Set<string>()
+    if (studentId) {
+      const { data: attemptRows } = await client
+        .from('exercise_attempts')
+        .select('exercise_id')
+        .eq('student_id', studentId)
+        .in('exercise_id', exerciseIds)
+      for (const row of attemptRows ?? []) {
+        const exId = (row as { exercise_id?: string }).exercise_id
+        if (exId) completedExerciseIds.add(exId)
+      }
+    }
+
     return rows.map((row) => {
       const stat = counts.get(row.id) ?? { total: 0, multipleChoice: 0, fillBlank: 0 }
       return {
@@ -397,11 +437,12 @@ export class ExercisesRepository {
         title: row.title,
         description: row.description,
         time_limit_minutes: row.time_limit_minutes,
-        max_score: Number(row.max_score) || 0,
+        max_score: 10,
         status: row.status,
         question_count: stat.total,
         multiple_choice_count: stat.multipleChoice,
         fill_blank_count: stat.fillBlank,
+        ...(studentId ? { completed: completedExerciseIds.has(row.id) } : {}),
         created_at: row.created_at,
         updated_at: row.updated_at,
       }
@@ -460,7 +501,7 @@ export class ExercisesRepository {
       title: typedExercise.title,
       description: typedExercise.description,
       time_limit_minutes: typedExercise.time_limit_minutes,
-      max_score: Number(typedExercise.max_score) || 0,
+      max_score: 10,
       status: typedExercise.status,
       question_count: questions.length,
       multiple_choice_count: multipleChoiceCount,

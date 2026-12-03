@@ -33,6 +33,10 @@ export interface MatchingPairItem {
   right_id: string
   left: string
   right: string
+  left_image_url?: string
+  left_audio_url?: string
+  right_image_url?: string
+  right_audio_url?: string
 }
 
 export interface MatchingQuestion {
@@ -44,8 +48,8 @@ export interface MatchingQuestion {
   /** Admin view */
   pairs?: MatchingPairItem[]
   /** Student view */
-  left_items?: Array<{ id: string; text: string }>
-  right_items?: Array<{ id: string; text: string }>
+  left_items?: Array<{ id: string; text: string; image_url?: string; audio_url?: string }>
+  right_items?: Array<{ id: string; text: string; image_url?: string; audio_url?: string }>
 }
 
 export interface ReorderQuestion {
@@ -79,6 +83,7 @@ export interface CourseExerciseSummary {
   question_count: number
   multiple_choice_count: number
   fill_blank_count: number
+  completed?: boolean
   created_at: string
   updated_at: string
 }
@@ -108,7 +113,16 @@ export interface MatchingQuestionInput {
   question_type: 'matching'
   content: string
   points: number
-  pairs: Array<{ id?: string; right_id?: string; left: string; right: string }>
+  pairs: Array<{
+    id?: string
+    right_id?: string
+    left: string
+    right: string
+    left_image_url?: string
+    left_audio_url?: string
+    right_image_url?: string
+    right_audio_url?: string
+  }>
 }
 
 export interface ReorderQuestionInput {

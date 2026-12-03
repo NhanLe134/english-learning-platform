@@ -77,8 +77,8 @@ export interface CourseDetailData {
 export const STUDENT_COURSE_DETAIL: CourseDetailData = {
   courseId: 'crs-grammar-b1',
   courseSlug: 'ngu-phap-tieng-anh',
-  courseTitle: 'Ngữ pháp Tiếng Anh',
-  badgeText: 'Khóa Học Đang Diễn Ra',
+  courseTitle: 'Ngữ pháp tiếng Anh',
+  badgeText: 'Khóa học đang diễn ra',
   instructor: 'Trang English',
   instructorAvatar: '/giaovien.jpg',
   totalLessons: 12,
@@ -195,7 +195,7 @@ export const STUDENT_COURSE_DETAIL: CourseDetailData = {
     },
   ],
   quiz: {
-    title: 'Bài Kiểm Tra Kiến Thức Bài 4 (Teacher-Created Quiz)',
+    title: 'Bài kiểm tra kiến thức bài 4 (Teacher-Created Quiz)',
     subtitle: 'Hãy hoàn thành bài quick để hoàn thiện bài học',
     totalQuestions: 5,
     durationMinutes: 10,

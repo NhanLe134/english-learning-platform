@@ -37,7 +37,7 @@ export const formatPrice = (value: number) =>
 export const courses: Course[] = [
   {
     id: 'ielts-masterclass',
-    title: 'IELTS Masterclass 7.0+ Toàn Diện',
+    title: 'IELTS Masterclass 7.0+ toàn diện',
     description:
       'Bộ công thức độc quyền xử lý 4 kỹ năng Nghe-Nói-Đọc-Viết. Trực tiếp sửa 12 bài Writing Task 2 chi tiết theo...',
     statusLabel: 'Best Seller',
@@ -49,7 +49,7 @@ export const courses: Course[] = [
     lessons: 45,
     instructor: {
       name: 'ThS. Mark Davies',
-      credential: 'Cựu Giám khảo BC • 12 năm kinh nghiệm',
+      credential: 'Cựu giám khảo BC • 12 năm kinh nghiệm',
     },
     price: 4800000,
     originalPrice: 6000000,
@@ -57,14 +57,14 @@ export const courses: Course[] = [
   },
   {
     id: 'workplace-english',
-    title: 'Tiếng Anh Giao Tiếp Thực Chiến Cho Người Đi Làm',
+    title: 'Tiếng Anh giao tiếp thực chiến cho người đi làm',
     description:
       'Luyện đàm phán, viết email công sở chuẩn chỉnh và thuyết trình sắc bén. Xóa bỏ phản xạ dịch thầm tiếng...',
-    statusLabel: 'Đang Ưu đãi 25%',
+    statusLabel: 'Đang ưu đãi 25%',
     categoryLabel: 'Workplace English',
     rating: 4.9,
     reviewCount: 890,
-    highlight: 'Phản xạ 3 Giây',
+    highlight: 'Phản xạ 3 giây',
     highlightIcon: 'bolt',
     lessons: 30,
     instructor: {
@@ -77,19 +77,19 @@ export const courses: Course[] = [
   },
   {
     id: 'american-accent',
-    title: 'Phát Âm & Ngữ Điệu Chuẩn Bản Xứ (American Accent)',
+    title: 'Phát âm & ngữ điệu chuẩn bản xứ (American Accent)',
     description:
       'Làm chủ trọng âm câu, kỹ thuật lướt âm, nuốt âm và nối âm tự nhiên như người bản xứ. Đánh bay giọng địa...',
     statusLabel: 'Âm chuẩn IPA',
     categoryLabel: 'General American',
     rating: 4.8,
     reviewCount: 650,
-    highlight: '44 Âm IPA & Nối Âm',
+    highlight: '44 âm IPA & nối âm',
     highlightIcon: 'mic',
     lessons: 24,
     instructor: {
       name: 'David Wilson',
-      credential: 'Chuyên gia Ngữ âm học • California Univ',
+      credential: 'Chuyên gia ngữ âm học • California Univ',
     },
     price: 1890000,
     originalPrice: 2500000,
@@ -97,11 +97,11 @@ export const courses: Course[] = [
   },
   {
     id: 'toeic-850',
-    title: 'Chinh Phục TOEIC 850+ Cấp Tốc',
+    title: 'Chinh phục TOEIC 850+ cấp tốc',
     description:
       'Nắm trọn bẫy Listening Part 3 & 4, tối ưu hóa tốc độ làm bài Reading Part 7 qua phương pháp Skimming &...',
     statusLabel: 'Cấp tốc 2 tháng',
-    categoryLabel: 'ETS Chuẩn Hóa',
+    categoryLabel: 'ETS chuẩn hóa',
     rating: 4.9,
     reviewCount: 1050,
     highlight: 'Mục tiêu 850+ TOEIC',
@@ -117,19 +117,19 @@ export const courses: Course[] = [
   },
   {
     id: 'zero-to-hero',
-    title: 'Lấy Lại Nền Tảng Tiếng Anh Cho Người Mất Gốc',
+    title: 'Lấy lại nền tảng tiếng Anh cho người mất gốc',
     description:
       'Hệ thống hóa toàn bộ ngữ pháp căn bản, 1000 từ vựng cốt lõi thường nhật. Cam kết tự tin giao tiếp các chủ đề...',
     statusLabel: 'Khởi đầu vững chắc',
     categoryLabel: 'Zero to Hero',
     rating: 4.9,
     reviewCount: 1420,
-    highlight: 'Học Dễ Hiểu & Nhớ Lâu',
+    highlight: 'Học dễ hiểu & nhớ lâu',
     highlightIcon: 'seedling',
     lessons: 40,
     instructor: {
       name: 'Cô Ngọc Ánh',
-      credential: 'Thủ khoa Sư Phạm Tiếng Anh • 8.0 IELTS',
+      credential: 'Thủ khoa sư phạm tiếng Anh • 8.0 IELTS',
     },
     price: 2100000,
     originalPrice: 2800000,
@@ -137,19 +137,19 @@ export const courses: Course[] = [
   },
   {
     id: 'global-business',
-    title: 'Business English: Kỹ Năng Đàm Phán & Thuyết Trình',
+    title: 'Business English: Kỹ năng đàm phán & thuyết trình',
     description:
       'Dành riêng cho Quản lý, Giám đốc & Nhân sự cấp cao cần đàm phán hợp đồng, bảo vệ luận điểm và trình bày...',
     statusLabel: 'Cấp quản lý',
     categoryLabel: 'Global Business',
     rating: 4.8,
     reviewCount: 410,
-    highlight: 'Kỹ Năng Cấp Cao',
+    highlight: 'Kỹ năng cấp cao',
     highlightIcon: 'briefcase',
     lessons: 20,
     instructor: {
       name: 'ThS. James Miller',
-      credential: 'MBA Harvard • Cố vấn Doanh nghiệp FDI',
+      credential: 'MBA Harvard • Cố vấn doanh nghiệp FDI',
     },
     price: 3650000,
     originalPrice: 4500000,

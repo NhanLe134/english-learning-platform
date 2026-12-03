@@ -63,6 +63,7 @@ export const paymentApi = {
     const params = new URLSearchParams()
     if (filters.search) params.append('search', filters.search)
     if (filters.status && filters.status !== 'ALL') params.append('status', filters.status)
+    if (filters.productType && filters.productType !== 'ALL') params.append('productType', filters.productType)
     if (filters.enrollment && filters.enrollment !== 'ALL') params.append('enrollment', filters.enrollment)
     if (filters.dateFrom) params.append('dateFrom', filters.dateFrom)
     if (filters.dateTo) params.append('dateTo', filters.dateTo)

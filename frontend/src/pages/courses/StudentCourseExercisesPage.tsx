@@ -26,7 +26,6 @@ import type { StudentProfile } from './student-courses-data'
 import { courseCatalogApi } from './services/courseCatalogApi'
 import { lessonApi } from '../them_bai_giang/services/lessonApi'
 import { exerciseApi } from '../quan_ly_bai_tap/services/exerciseApi'
-import { calculateOverallCourseProgress } from './studentLessonHelpers'
 import {
   buildApiSubmissionAnswers,
   clearExerciseDraft,
@@ -131,7 +130,18 @@ const MatchingQuestionBody: React.FC<{
     recomputeLines()
     const handleResize = () => recomputeLines()
     window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    const container = gridRef.current
+    const observer =
+      typeof ResizeObserver !== 'undefined' && container
+        ? new ResizeObserver(() => recomputeLines())
+        : null
+    if (observer && container) {
+      observer.observe(container)
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      observer?.disconnect()
+    }
   }, [recomputeLines])
 
   const rightToLeftCode = useMemo(() => {
@@ -215,14 +225,14 @@ const MatchingQuestionBody: React.FC<{
                   {item.imageUrl && (
                     <img
                       src={item.imageUrl}
-                      alt={item.text}
+                      alt={item.text || `Hình ảnh ${item.code}`}
                       className="ex-match-image"
                       onLoad={recomputeLines}
                     />
                   )}
-                  <span className="ex-match-text">{item.text}</span>
+                  {item.text && <span className="ex-match-text">{item.text}</span>}
                   {item.subtext && <span className="ex-match-subtext">{item.subtext}</span>}
-                  {item.audioText && (
+                  {(item.audioUrl || item.audioText) && (
                     <div className="ex-match-meta-row">
                       <span
                         role="button"
@@ -232,18 +242,24 @@ const MatchingQuestionBody: React.FC<{
                         }`}
                         onClick={(e) => {
                           e.stopPropagation()
-                          onPlayAudio(item.id, item.audioText!)
+                          onPlayAudio(item.id, (item.audioUrl || item.audioText)!)
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
                             e.stopPropagation()
-                            onPlayAudio(item.id, item.audioText!)
+                            onPlayAudio(item.id, (item.audioUrl || item.audioText)!)
                           }
                         }}
                       >
                         <Volume2 size={13} />
-                        <span>{playingAudioId === item.id ? 'Đang phát…' : 'Nghe mẫu'}</span>
+                        <span>
+                          {playingAudioId === item.id
+                            ? 'Đang phát…'
+                            : item.audioUrl
+                              ? 'Nghe âm thanh'
+                              : 'Nghe mẫu'}
+                        </span>
                       </span>
                     </div>
                   )}
@@ -273,13 +289,44 @@ const MatchingQuestionBody: React.FC<{
                   {item.imageUrl && (
                     <img
                       src={item.imageUrl}
-                      alt={item.text}
+                      alt={item.text || `Hình ảnh ${item.code}`}
                       className="ex-match-image"
                       onLoad={recomputeLines}
                     />
                   )}
-                  <span className="ex-match-text">{item.text}</span>
+                  {item.text && <span className="ex-match-text">{item.text}</span>}
                   {item.subtext && <span className="ex-match-subtext">{item.subtext}</span>}
+                  {(item.audioUrl || item.audioText) && (
+                    <div className="ex-match-meta-row">
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        className={`ex-inline-audio-chip ${
+                          playingAudioId === item.id ? 'is-playing' : ''
+                        }`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onPlayAudio(item.id, (item.audioUrl || item.audioText)!)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            onPlayAudio(item.id, (item.audioUrl || item.audioText)!)
+                          }
+                        }}
+                      >
+                        <Volume2 size={13} />
+                        <span>
+                          {playingAudioId === item.id
+                            ? 'Đang phát…'
+                            : item.audioUrl
+                              ? 'Nghe âm thanh'
+                              : 'Nghe mẫu'}
+                        </span>
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <span className="ex-match-code ex-match-code-secondary">{item.code}</span>
               </button>
@@ -494,7 +541,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   const [courseTitle, setCourseTitle] = useState('Khóa học tiếng Anh')
   const [courseInstructor, setCourseInstructor] = useState('')
   const [resolvedSlug, setResolvedSlug] = useState(courseSlug)
-  const [courseProgressPercent, setCourseProgressPercent] = useState(0)
   const [lessons, setLessons] = useState<SidebarLessonSummary[]>([])
 
   const [exerciseSets, setExerciseSets] = useState<CourseExerciseSet[]>([])
@@ -569,7 +615,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
           setCourseTitle(matchedEnrolled.title)
           setCourseInstructor(matchedEnrolled.teacher?.full_name || '')
           setResolvedSlug(matchedEnrolled.slug || matchedEnrolled.course_id)
-          setCourseProgressPercent(matchedEnrolled.progress_percent ?? 0)
         } else {
           // Fallback to public catalog lookup for title/instructor if needed
           try {
@@ -620,9 +665,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
             }
           }
           setLessons(flattened)
-          if (flattened.length > 0 && !matchedEnrolled) {
-            setCourseProgressPercent(calculateOverallCourseProgress(flattened))
-          }
         }
       } catch (err) {
         if (active) {
@@ -761,16 +803,58 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   )
   const answeredCount = answeredFlags.filter(Boolean).length
   const unansweredCount = totalQuestions - answeredCount
-  const completedLessonsCount = lessons.filter((l) => l.status === 'completed').length
+  const completedExercisesCount = exerciseSets.filter((set) =>
+    Boolean(set.completed || submissionsByExercise[set.id])
+  ).length
+  const exerciseProgressPercent =
+    exerciseSets.length > 0
+      ? Math.round((completedExercisesCount / exerciseSets.length) * 100)
+      : 0
 
-  const handlePlayAudio = (id: string, text: string) => {
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null)
+
+  const stopAllAudio = useCallback(() => {
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause()
+      activeAudioRef.current.currentTime = 0
+      activeAudioRef.current = null
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => stopAllAudio()
+  }, [stopAllAudio])
+
+  const handlePlayAudio = (id: string, source: string) => {
     if (playingAudioId === id) {
-      window.speechSynthesis?.cancel()
+      stopAllAudio()
       setPlayingAudioId(null)
       return
     }
+    stopAllAudio()
     setPlayingAudioId(id)
-    speakEnglishSample(text, () => {
+    const isMediaUrl = /^https?:\/\/|^data:audio\//i.test(source.trim())
+    if (isMediaUrl) {
+      const audio = new Audio(source)
+      activeAudioRef.current = audio
+      audio.onended = () => {
+        if (activeAudioRef.current === audio) activeAudioRef.current = null
+        setPlayingAudioId((prev) => (prev === id ? null : prev))
+      }
+      audio.onerror = () => {
+        if (activeAudioRef.current === audio) activeAudioRef.current = null
+        setPlayingAudioId((prev) => (prev === id ? null : prev))
+      }
+      void audio.play().catch(() => {
+        if (activeAudioRef.current === audio) activeAudioRef.current = null
+        setPlayingAudioId((prev) => (prev === id ? null : prev))
+      })
+      return
+    }
+    speakEnglishSample(source, () => {
       setPlayingAudioId((prev) => (prev === id ? null : prev))
     })
   }
@@ -819,9 +903,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
   const handleSelectExercise = (exerciseId: string) => {
     if (exerciseId === activeExercise?.id) return
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-    }
+    stopAllAudio()
     setPlayingAudioId(null)
     setShowVocabHints({})
     setActiveExerciseId(exerciseId)
@@ -830,7 +912,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
   const handleConfirmSubmit = async () => {
     if (!activeExercise || submitting) return
-    setShowConfirmModal(false)
     setSubmitting(true)
     try {
       const refreshToken = async () => (await refreshSession()).accessToken
@@ -846,9 +927,16 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         ...prev,
         [activeExercise.id]: graded,
       }))
+      setExerciseSets((prev) =>
+        prev.map((item) =>
+          item.id === activeExercise.id ? { ...item, completed: true } : item
+        )
+      )
       clearExerciseDraft(user?.id, courseSlug, activeExercise.id)
+      setShowConfirmModal(false)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
+      setShowConfirmModal(false)
       setLoadError(err instanceof Error ? err.message : 'Không thể nộp bài tập lúc này.')
     } finally {
       setSubmitting(false)
@@ -876,14 +964,14 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         <div className="ex-breadcrumb-row">
           <nav aria-label="Điều hướng đường dẫn" className="ex-breadcrumbs">
             <a href="/my-courses" className="ex-breadcrumb-link">
-              Khóa Học Của Tôi
+              Khóa học của tôi
             </a>
             <span className="ex-breadcrumb-sep">›</span>
             <a href={courseDetailHref} className="ex-breadcrumb-link">
               {courseTitle}
             </a>
             <span className="ex-breadcrumb-sep">›</span>
-            <span className="ex-breadcrumb-current">Bài Tập</span>
+            <span className="ex-breadcrumb-current">Bài tập</span>
           </nav>
 
           <a href={courseDetailHref} className="ex-back-course-btn">
@@ -907,12 +995,12 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
               )}
               <span className="ex-course-meta-item">
                 <BookOpen size={14} className="text-brand-600" />
-                <span>{lessons.length > 0 ? `${lessons.length} Bài học` : 'Khóa học trực tuyến'}</span>
+                <span>{lessons.length > 0 ? `${lessons.length} bài học` : 'Khóa học trực tuyến'}</span>
               </span>
               <span className="ex-course-meta-item">
                 <ClipboardList size={14} className="text-brand-600" />
                 <span>
-                  Bài Tập Tổng Hợp ({exerciseSets.length} bài)
+                  Bài tập tổng hợp ({exerciseSets.length} bài)
                 </span>
               </span>
             </div>
@@ -920,23 +1008,23 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
           <div className="ex-course-progress-box">
             <div className="ex-course-progress-top">
-              <span>Tiến độ khóa học</span>
+              <span>Tiến độ bài tập</span>
               <strong>
-                {lessons.length > 0
-                  ? `${completedLessonsCount}/${lessons.length} bài (${courseProgressPercent}%)`
-                  : `${courseProgressPercent}%`}
+                {exerciseSets.length > 0
+                  ? `${completedExercisesCount}/${exerciseSets.length} bài (${exerciseProgressPercent}%)`
+                  : '0%'}
               </strong>
             </div>
             <div className="ex-progress-track">
               <div
                 className="ex-progress-fill"
-                style={{ width: `${Math.min(100, Math.max(0, courseProgressPercent))}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, exerciseProgressPercent))}%` }}
               />
             </div>
             <span className="ex-course-progress-sub">
-              {lessons.length > 0
-                ? `Đã hoàn thành ${completedLessonsCount} bài giảng`
-                : 'Đang đồng bộ tiến độ học tập'}
+              {exerciseSets.length > 0
+                ? `Đã hoàn thành ${completedExercisesCount}/${exerciseSets.length} bài tập`
+                : 'Chưa có bài tập nào'}
             </span>
           </div>
         </section>
@@ -964,24 +1052,23 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
           </div>
         ) : (
           <div className={`ex-main-grid ${isSidebarOpen ? '' : 'is-sidebar-collapsed'}`}>
-            {/* LEFT COLUMN: Main Exercise Area */}
+            {/* LEFT COLUMN: Single Unified Exercise Section */}
             <div className="ex-left-column">
-              {/* Exercise Intro Card (Matches Figma Reference) */}
-              <section className="ex-intro-card" aria-labelledby="ex-heading-title">
+              <section className="ex-unified-sheet" aria-labelledby="ex-heading-title">
+                <header className="ex-sheet-header">
+                  <h2 id="ex-heading-title" className="ex-intro-title">
+                    {activeExercise.title}
+                  </h2>
+                  <p className="ex-intro-desc">{activeExercise.description}</p>
+                </header>
 
-                <h2 id="ex-heading-title" className="ex-intro-title">
-                  {activeExercise.title}
-                </h2>
-                <p className="ex-intro-desc">{activeExercise.description}</p>
-              </section>
-
-              {detailLoading ? (
-                <div className="ex-loading-card" role="status">
-                  <LoaderCircle size={24} className="animate-spin text-brand-600" />
-                  <p>Đang tải câu hỏi của bài tập…</p>
-                </div>
-              ) : submission ? (
-                <section className="ex-result-section" aria-label="Kết quả bài tập tổng hợp">
+                {detailLoading ? (
+                  <div className="ex-sheet-state" role="status">
+                    <LoaderCircle size={24} className="animate-spin text-brand-600" />
+                    <p>Đang tải câu hỏi của bài tập…</p>
+                  </div>
+                ) : submission ? (
+                  <div className="ex-result-section" aria-label="Kết quả bài tập tổng hợp">
                   <div className="ex-result-summary-card">
                     <div className="ex-result-icon-badge">
                       <Award size={30} />
@@ -1006,7 +1093,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                         onClick={handleRetryExercise}
                       >
                         <RotateCcw size={15} />
-                        <span>Làm Lại Bài Tập</span>
+                        <span>Làm lại bài tập</span>
                       </button>
                       <a href={courseDetailHref} className="ex-btn-secondary">
                         <ArrowLeft size={15} />
@@ -1055,16 +1142,16 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                       </article>
                     ))}
                   </div>
-                </section>
+                </div>
               ) : (
-                /* ALL QUESTION CARDS RENDERED TOP-TO-BOTTOM */
+                /* ALL QUESTION GROUPS INSIDE ONE UNIFIED SECTION */
                 <>
-                  <div className="ex-questions-stack">
-                    {groupedQuestionSections.map((section) => (
+                  <div className="ex-sheet-questions">
+                    {groupedQuestionSections.map((section, sIdx) => (
                       <article
                         key={section.type}
                         id={`ex-section-${section.type}`}
-                        className="ex-question-card"
+                        className={`ex-sheet-question-block ${sIdx > 0 ? 'has-divider' : ''}`}
                       >
                         {/* Card Header: Red pill prompt for this question type */}
                         <div className="ex-question-card-header">
@@ -1247,8 +1334,8 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     ))}
                   </div>
 
-                  {/* Bottom Submit Action Bar */}
-                  <div className="ex-bottom-action-bar">
+                  {/* Bottom Submit Action Bar (inside same section) */}
+                  <footer className="ex-sheet-footer">
                     <span className="ex-bottom-summary-text">
                       Đã hoàn thành <strong>{answeredCount}/{totalQuestions}</strong> câu
                     </span>
@@ -1260,12 +1347,14 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                         disabled={submitting || questions.length === 0}
                         onClick={() => setShowConfirmModal(true)}
                       >
-                        <span>{submitting ? 'Đang chấm điểm…' : 'Nộp Bài'}</span>
+                        {submitting && <LoaderCircle size={15} className="animate-spin" />}
+                        <span>{submitting ? 'Đang nộp bài…' : 'Nộp bài'}</span>
                       </button>
                     </div>
-                  </div>
+                  </footer>
                 </>
               )}
+              </section>
             </div>
 
             {/* RIGHT COLUMN: Collapsible Exercise List Sidebar */}
@@ -1348,7 +1437,9 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
       {showConfirmModal && (
         <div
           className="ex-modal-backdrop"
-          onClick={() => setShowConfirmModal(false)}
+          onClick={() => {
+            if (!submitting) setShowConfirmModal(false)
+          }}
           role="presentation"
         >
           <div
@@ -1360,11 +1451,12 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
           >
             <div className="ex-modal-header">
               <h3 id="ex-confirm-submit-title" className="ex-modal-title" style={{ margin: 0 }}>
-                Xác nhận nộp Bài Tập Tổng Hợp?
+                Xác nhận nộp bài tập tổng hợp?
               </h3>
               <button
                 type="button"
                 className="ex-modal-close"
+                disabled={submitting}
                 onClick={() => setShowConfirmModal(false)}
                 aria-label="Đóng hộp thoại"
               >
@@ -1387,6 +1479,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
               <button
                 type="button"
                 className="ex-btn-secondary"
+                disabled={submitting}
                 onClick={() => setShowConfirmModal(false)}
               >
                 Quay lại làm tiếp
@@ -1397,6 +1490,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                 disabled={submitting}
                 onClick={() => void handleConfirmSubmit()}
               >
+                {submitting && <LoaderCircle size={15} className="animate-spin" />}
                 <span>{submitting ? 'Đang nộp bài…' : 'Xác nhận nộp bài'}</span>
               </button>
             </div>

@@ -87,7 +87,7 @@ function SearchBar() {
           type="button"
           className="flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-brand-700"
         >
-          Tìm Kiếm
+          Tìm kiếm
           <ArrowRight className="size-4" />
         </button>
       </div>
@@ -263,11 +263,11 @@ export function CoursesPage() {
         <section className="bg-gradient-to-b from-brand-50 via-[#fdf5f6] to-white">
           <div className="mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 lg:px-8 lg:pb-16 lg:pt-20">
             <h1 className="max-w-3xl text-3xl font-black leading-tight tracking-tight text-ink-900 sm:text-4xl lg:text-5xl">
-              Khám Phá Các Khóa Học{' '}
+              Khám phá các khóa học{' '}
               <span className="text-brand-600">
-                Tiếng
+                tiếng
                 <br />
-                Anh Chuẩn Quốc Tế
+                Anh chuẩn quốc tế
               </span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-700">
@@ -292,7 +292,7 @@ export function CoursesPage() {
         <section className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-2xl font-extrabold tracking-tight text-ink-900">
-              Danh Sách Khóa Học
+              Danh sách khóa học
             </h2>
             <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-600">
               Tìm thấy 24 khóa học

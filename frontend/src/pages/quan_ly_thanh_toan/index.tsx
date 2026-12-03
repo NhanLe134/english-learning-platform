@@ -23,6 +23,7 @@ export const QuanLyThanhToanPage: React.FC = () => {
   const [filters, setFilters] = useState<PaymentFilterState>({
     search: '',
     status: 'ALL',
+    productType: 'ALL',
     enrollment: 'ALL',
     courseId: undefined,
     dateFrom: '',
@@ -78,8 +79,13 @@ export const QuanLyThanhToanPage: React.FC = () => {
         accessToken,
         async () => (await refreshSession()).accessToken
       )
-      setOrders(ordersResult.items)
-      setPagination(ordersResult)
+      if (filters.productType === 'ebook' || filters.productType === 'workshop') {
+        setOrders([])
+        setPagination({ page: 1, limit: filters.limit, total: 0, totalPages: 1 })
+      } else {
+        setOrders(ordersResult.items)
+        setPagination(ordersResult)
+      }
       setSelectedOrderIds(new Set())
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : 'Lỗi kết nối máy chủ'
@@ -301,7 +307,7 @@ export const QuanLyThanhToanPage: React.FC = () => {
             <div className="page-header-content">
               <h1>Quản lý thanh toán</h1>
               <p>
-                Theo dõi đơn hàng, kiểm tra giao dịch và quản lý trạng thái thanh toán khóa học.
+                Theo dõi đơn hàng, kiểm tra giao dịch và quản lý trạng thái thanh toán khóa học, ebook, workshop.
               </p>
             </div>
             <button
@@ -313,7 +319,7 @@ export const QuanLyThanhToanPage: React.FC = () => {
               disabled={loading || exporting}
             >
               <Download size={16} />
-              <span>{exporting ? 'Đang xuất dữ liệu…' : 'Export dữ liệu'}</span>
+              <span>{exporting ? 'Đang xuất dữ liệu…' : 'Xuất dữ liệu'}</span>
             </button>
           </div>
 

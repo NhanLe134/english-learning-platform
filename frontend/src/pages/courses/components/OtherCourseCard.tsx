@@ -145,7 +145,7 @@ export const OtherCourseCard: React.FC<OtherCourseCardProps> = ({
             }}
           >
             <CalendarCheck size={14} />
-            Đăng Ký Ngay
+            Đăng ký ngay
           </button>
         </div>
       </div>

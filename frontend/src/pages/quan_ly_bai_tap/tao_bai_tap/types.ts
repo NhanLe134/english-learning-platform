@@ -33,6 +33,10 @@ export interface MatchingPairItem {
   id: string
   left: string
   right: string
+  leftImageUrl?: string
+  leftAudioUrl?: string
+  rightImageUrl?: string
+  rightAudioUrl?: string
 }
 
 export interface MatchingQuestionDraft {
@@ -74,26 +78,26 @@ export function createLocalId(prefix: string): string {
 /**
  * Tách câu tiếng Anh chuẩn thành danh sách từ đơn hoặc cụm từ.
  * - `word`: tách theo khoảng trắng.
- * - `phrase`: tách theo dấu `/` (hoặc `|`); nếu chưa nhập dấu phân tách thì tự tách thành cụm 2 từ.
+ * - `phrase`: tách tại các vị trí có từ 2 dấu cách liên tiếp trở lên (cũng hỗ trợ dấu `/` cũ).
  */
 export function splitSentenceTokens(sentence: string, mode: SentenceSplitMode): string[] {
   const trimmed = sentence.trim()
   if (!trimmed) return []
 
   if (mode === 'phrase') {
+    if (/\s{2,}/.test(trimmed)) {
+      return trimmed
+        .split(/\s{2,}/)
+        .map((chunk) => chunk.trim())
+        .filter(Boolean)
+    }
     if (trimmed.includes('/') || trimmed.includes('|')) {
       return trimmed
         .split(/[/|]+/)
         .map((chunk) => chunk.trim())
         .filter(Boolean)
     }
-    const words = trimmed.split(/\s+/).filter(Boolean)
-    if (words.length <= 2) return words
-    const phrases: string[] = []
-    for (let i = 0; i < words.length; i += 2) {
-      phrases.push(words.slice(i, i + 2).join(' '))
-    }
-    return phrases
+    return [trimmed]
   }
 
   return trimmed.split(/\s+/).filter(Boolean)
@@ -207,11 +211,17 @@ export function validateExerciseBeforeSave(
       }
     } else if (q.type === 'matching') {
       if (q.pairs.length < 2) {
-        return `Câu ${num}: dạng Nối cặp cần ít nhất 2 cặp từ/câu.`
+        return `Câu ${num}: dạng nối cặp cần ít nhất 2 cặp từ/câu.`
       }
-      const hasIncomplete = q.pairs.some((p) => !p.left.trim() || !p.right.trim())
+      const hasIncomplete = q.pairs.some((p) => {
+        const hasLeft = Boolean(p.left.trim() || p.leftImageUrl?.trim() || p.leftAudioUrl?.trim())
+        const hasRight = Boolean(
+          p.right.trim() || p.rightImageUrl?.trim() || p.rightAudioUrl?.trim()
+        )
+        return !hasLeft || !hasRight
+      })
       if (hasIncomplete) {
-        return `Câu ${num}: vui lòng nhập đầy đủ cả 2 cột cho tất cả các cặp nối.`
+        return `Câu ${num}: mỗi vế của cặp nối cần có ít nhất văn bản, hình ảnh hoặc âm thanh.`
       }
     } else {
       const tokens = splitSentenceTokens(q.sentence, q.splitMode)

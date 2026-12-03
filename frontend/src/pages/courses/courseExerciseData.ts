@@ -55,6 +55,7 @@ export interface MatchingItem {
   text: string
   subtext?: string
   imageUrl?: string
+  audioUrl?: string
   audioText?: string
 }
 
@@ -100,6 +101,7 @@ export interface CourseExerciseSet {
   subtitle: string
   description: string
   maxScore: number
+  completed?: boolean
   questions: CourseExerciseQuestion[]
 }
 
@@ -203,19 +205,37 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
   }
 
   if (q.question_type === 'matching') {
-    const leftItems = (q.left_items ?? q.pairs?.map((p) => ({ id: p.id, text: p.left })) ?? []).map(
-      (item, idx) => ({
-        id: item.id,
-        code: `A${idx + 1}`,
-        text: item.text,
-      })
-    )
+    const leftItems = (
+      q.left_items ??
+      q.pairs?.map((p) => ({
+        id: p.id,
+        text: p.left,
+        image_url: p.left_image_url,
+        audio_url: p.left_audio_url,
+      })) ??
+      []
+    ).map((item, idx) => ({
+      id: item.id,
+      code: `A${idx + 1}`,
+      text: item.text,
+      imageUrl: item.image_url,
+      audioUrl: item.audio_url,
+    }))
     const rightItems = (
-      q.right_items ?? q.pairs?.map((p) => ({ id: p.right_id, text: p.right })) ?? []
+      q.right_items ??
+      q.pairs?.map((p) => ({
+        id: p.right_id,
+        text: p.right,
+        image_url: p.right_image_url,
+        audio_url: p.right_audio_url,
+      })) ??
+      []
     ).map((item, idx) => ({
       id: item.id,
       code: `B${idx + 1}`,
       text: item.text,
+      imageUrl: item.image_url,
+      audioUrl: item.audio_url,
     }))
     return {
       id: q.id,
@@ -256,9 +276,10 @@ export function mapApiExerciseSummary(summary: CourseExerciseSummary, index: num
     id: summary.id,
     number: index + 1,
     title: summary.title,
-    subtitle: `${summary.question_count} câu hỏi • ${summary.max_score} điểm`,
-    description: summary.description || 'Hoàn thành tất cả các câu hỏi dưới đây và nhấn Nộp Bài để xem kết quả.',
-    maxScore: summary.max_score,
+    subtitle: `${summary.question_count} câu hỏi • 10 điểm`,
+    description: summary.description || 'Hoàn thành tất cả các câu hỏi dưới đây và nhấn Nộp bài để xem kết quả.',
+    maxScore: 10,
+    completed: Boolean(summary.completed),
     questions: [],
   }
 }
@@ -275,9 +296,9 @@ export function mapApiExerciseDetailToSet(
     id: detail.id,
     number,
     title: detail.title,
-    subtitle: `${mappedQuestions.length} câu hỏi • ${detail.max_score} điểm`,
-    description: detail.description || 'Hoàn thành tất cả các câu hỏi dưới đây và nhấn Nộp Bài để xem kết quả.',
-    maxScore: detail.max_score,
+    subtitle: `${mappedQuestions.length} câu hỏi • 10 điểm`,
+    description: detail.description || 'Hoàn thành tất cả các câu hỏi dưới đây và nhấn Nộp bài để xem kết quả.',
+    maxScore: 10,
     questions: mappedQuestions,
   }
 }

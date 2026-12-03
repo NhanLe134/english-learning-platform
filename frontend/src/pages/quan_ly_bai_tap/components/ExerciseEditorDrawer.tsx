@@ -16,8 +16,17 @@ import type {
   CourseExerciseQuestionType,
   ExerciseQuestionInput,
   ExerciseStatus,
+  ReorderSplitMode,
   SaveCourseExerciseInput,
 } from '../types'
+import { MatchingQuestionForm } from '../tao_bai_tap/components/MatchingQuestionForm'
+import { SentenceOrderQuestionForm } from '../tao_bai_tap/components/SentenceOrderQuestionForm'
+import {
+  createLocalId,
+  shuffleTokens,
+  splitSentenceTokens,
+  type MatchingPairItem as DraftMatchingPair,
+} from '../tao_bai_tap/types'
 
 interface ExerciseEditorDrawerProps {
   exercise: CourseExerciseDetail | null
@@ -50,7 +59,29 @@ interface DraftFillBlankQuestion {
   blanks: DraftFillBlankItem[]
 }
 
-type DraftQuestion = DraftMultipleChoiceQuestion | DraftFillBlankQuestion
+interface DraftMatchingQuestion {
+  localId: string
+  question_type: 'matching'
+  content: string
+  points: string
+  pairs: DraftMatchingPair[]
+}
+
+interface DraftReorderQuestion {
+  localId: string
+  question_type: 'reorder'
+  content: string
+  points: string
+  sentence: string
+  split_mode: ReorderSplitMode
+  shuffled_tokens: string[]
+}
+
+type DraftQuestion =
+  | DraftMultipleChoiceQuestion
+  | DraftFillBlankQuestion
+  | DraftMatchingQuestion
+  | DraftReorderQuestion
 
 function createEmptyMcQuestion(seed: number): DraftMultipleChoiceQuestion {
   return {
@@ -75,6 +106,31 @@ function createEmptyFillBlankQuestion(seed: number): DraftFillBlankQuestion {
   }
 }
 
+function createEmptyMatchingDraft(seed: number): DraftMatchingQuestion {
+  return {
+    localId: `mt-${Date.now()}-${seed}`,
+    question_type: 'matching',
+    content: 'Nối cặp từ tương ứng',
+    points: '1',
+    pairs: [
+      { id: createLocalId('pair'), left: '', right: '' },
+      { id: createLocalId('pair'), left: '', right: '' },
+    ],
+  }
+}
+
+function createEmptyReorderDraft(seed: number): DraftReorderQuestion {
+  return {
+    localId: `ro-${Date.now()}-${seed}`,
+    question_type: 'reorder',
+    content: 'Sắp xếp câu',
+    points: '1',
+    sentence: '',
+    split_mode: 'word',
+    shuffled_tokens: [],
+  }
+}
+
 function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] {
   if (!detail || detail.questions.length === 0) {
     return [createEmptyMcQuestion(1)]
@@ -89,6 +145,46 @@ function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] 
         allow_multiple: q.allow_multiple,
         options: q.options.length >= 2 ? [...q.options] : ['', ''],
         correct_indices: q.correct_indices ? [...q.correct_indices] : [0],
+      }
+    }
+    if (q.question_type === 'matching') {
+      const pairs =
+        q.pairs && q.pairs.length >= 2
+          ? q.pairs.map((p) => ({
+              id: p.id,
+              left: p.left,
+              right: p.right,
+              leftImageUrl: p.left_image_url,
+              leftAudioUrl: p.left_audio_url,
+              rightImageUrl: p.right_image_url,
+              rightAudioUrl: p.right_audio_url,
+            }))
+          : [
+              { id: createLocalId('pair'), left: '', right: '' },
+              { id: createLocalId('pair'), left: '', right: '' },
+            ]
+      return {
+        localId: q.id || `mt-init-${idx}`,
+        question_type: 'matching',
+        content: q.content || 'Nối cặp từ tương ứng',
+        points: String(q.points ?? 1),
+        pairs,
+      }
+    }
+    if (q.question_type === 'reorder') {
+      const sentence = q.sentence ?? (q.correct_tokens ?? []).join(' ')
+      const tokens =
+        q.correct_tokens && q.correct_tokens.length > 0
+          ? q.correct_tokens
+          : splitSentenceTokens(sentence, q.split_mode)
+      return {
+        localId: q.id || `ro-init-${idx}`,
+        question_type: 'reorder',
+        content: q.content || 'Sắp xếp câu',
+        points: String(q.points ?? 1),
+        sentence,
+        split_mode: q.split_mode,
+        shuffled_tokens: shuffleTokens(tokens),
       }
     }
     const blanks = (q.blanks && q.blanks.length > 0 ? q.blanks : [{ accepted_answers: [] }]).map(
@@ -137,9 +233,6 @@ export function ExerciseEditorDrawer({
   const isEdit = exercise !== null
   const [title, setTitle] = useState(exercise?.title ?? '')
   const [description, setDescription] = useState(exercise?.description ?? '')
-  const [maxScore, setMaxScore] = useState(
-    exercise?.max_score && exercise.max_score > 0 ? String(exercise.max_score) : '10'
-  )
   const [status, setStatus] = useState<ExerciseStatus>(exercise?.status ?? 'published')
   const [questions, setQuestions] = useState<DraftQuestion[]>(() => toDraftQuestions(exercise))
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -173,10 +266,15 @@ export function ExerciseEditorDrawer({
 
   const addQuestion = (type: CourseExerciseQuestionType) => {
     setQuestions((prev) => {
+      const seed = prev.length + 1
       const nextQuestion =
         type === 'multiple_choice'
-          ? createEmptyMcQuestion(prev.length + 1)
-          : createEmptyFillBlankQuestion(prev.length + 1)
+          ? createEmptyMcQuestion(seed)
+          : type === 'fill_blank'
+            ? createEmptyFillBlankQuestion(seed)
+            : type === 'matching'
+              ? createEmptyMatchingDraft(seed)
+              : createEmptyReorderDraft(seed)
       pendingScrollIdRef.current = nextQuestion.localId
       return [...prev, nextQuestion]
     })
@@ -201,6 +299,29 @@ export function ExerciseEditorDrawer({
             allow_multiple: false,
             options: ['', '', '', ''],
             correct_indices: [0],
+          }
+        }
+        if (nextType === 'matching') {
+          return {
+            localId: q.localId,
+            question_type: 'matching',
+            content: q.content.trim() || 'Nối cặp từ tương ứng',
+            points: q.points,
+            pairs: [
+              { id: createLocalId('pair'), left: '', right: '' },
+              { id: createLocalId('pair'), left: '', right: '' },
+            ],
+          }
+        }
+        if (nextType === 'reorder') {
+          return {
+            localId: q.localId,
+            question_type: 'reorder',
+            content: q.content.trim() || 'Sắp xếp câu',
+            points: q.points,
+            sentence: '',
+            split_mode: 'word',
+            shuffled_tokens: [],
           }
         }
         const blankMatches = (q.content.match(/___/g) ?? []).length
@@ -260,12 +381,7 @@ export function ExerciseEditorDrawer({
       return
     }
 
-    const parsedMaxScore = Number(maxScore)
-    if (!Number.isFinite(parsedMaxScore) || parsedMaxScore <= 0 || parsedMaxScore > 1000) {
-      setValidationError('Tổng điểm bài tập phải lớn hơn 0 và tối đa 1000.')
-      return
-    }
-    const cleanMaxScore = Math.round(parsedMaxScore * 100) / 100
+    const cleanMaxScore = 10
     const submitPoints = splitTotalScoreEvenly(cleanMaxScore, questions.length)
 
     const normalizedQuestions: ExerciseQuestionInput[] = []
@@ -273,14 +389,14 @@ export function ExerciseEditorDrawer({
     for (let i = 0; i < questions.length; i += 1) {
       const q = questions[i]
       if (!q) continue
-      const content = q.content.trim()
-      if (!content) {
-        setValidationError(`Câu hỏi ${i + 1}: vui lòng nhập nội dung câu hỏi.`)
-        return
-      }
       const points = submitPoints[i] ?? 1
 
       if (q.question_type === 'multiple_choice') {
+        const content = q.content.trim()
+        if (!content) {
+          setValidationError(`Câu hỏi ${i + 1}: vui lòng nhập nội dung câu hỏi.`)
+          return
+        }
         const cleanOptions = q.options.map((opt) => opt.trim())
         if (cleanOptions.some((opt) => !opt)) {
           setValidationError(`Câu hỏi ${i + 1}: các lựa chọn không được để trống.`)
@@ -298,7 +414,12 @@ export function ExerciseEditorDrawer({
           options: cleanOptions,
           correct_indices: [...new Set(q.correct_indices)].sort((a, b) => a - b),
         })
-      } else {
+      } else if (q.question_type === 'fill_blank') {
+        const content = q.content.trim()
+        if (!content) {
+          setValidationError(`Câu hỏi ${i + 1}: vui lòng nhập nội dung câu hỏi.`)
+          return
+        }
         const cleanBlanks = q.blanks.map((blank) => {
           const pending = blank.draftInput.trim()
           const combined = pending
@@ -322,6 +443,55 @@ export function ExerciseEditorDrawer({
           blanks: cleanBlanks,
           case_sensitive: q.case_sensitive,
         })
+      } else if (q.question_type === 'matching') {
+        if (q.pairs.length < 2) {
+          setValidationError(`Câu hỏi ${i + 1}: dạng nối cặp cần ít nhất 2 cặp từ/câu.`)
+          return
+        }
+        const hasIncomplete = q.pairs.some((p) => {
+          const hasLeft = Boolean(p.left.trim() || p.leftImageUrl?.trim() || p.leftAudioUrl?.trim())
+          const hasRight = Boolean(
+            p.right.trim() || p.rightImageUrl?.trim() || p.rightAudioUrl?.trim()
+          )
+          return !hasLeft || !hasRight
+        })
+        if (hasIncomplete) {
+          setValidationError(
+            `Câu hỏi ${i + 1}: mỗi vế của cặp nối cần có ít nhất văn bản, hình ảnh hoặc âm thanh.`
+          )
+          return
+        }
+        normalizedQuestions.push({
+          question_type: 'matching',
+          content: q.content.trim() || 'Nối cặp từ tương ứng',
+          points,
+          pairs: q.pairs.map((p) => ({
+            left: p.left.trim(),
+            right: p.right.trim(),
+            ...(p.leftImageUrl?.trim() ? { left_image_url: p.leftImageUrl.trim() } : {}),
+            ...(p.leftAudioUrl?.trim() ? { left_audio_url: p.leftAudioUrl.trim() } : {}),
+            ...(p.rightImageUrl?.trim() ? { right_image_url: p.rightImageUrl.trim() } : {}),
+            ...(p.rightAudioUrl?.trim() ? { right_audio_url: p.rightAudioUrl.trim() } : {}),
+          })),
+        })
+      } else {
+        const tokens = splitSentenceTokens(q.sentence, q.split_mode)
+        if (tokens.length < 2) {
+          setValidationError(
+            `Câu hỏi ${i + 1}: vui lòng nhập câu tiếng Anh có ít nhất 2 ${
+              q.split_mode === 'phrase' ? 'cụm từ' : 'từ'
+            }.`
+          )
+          return
+        }
+        normalizedQuestions.push({
+          question_type: 'reorder',
+          content: q.content.trim() || 'Sắp xếp câu',
+          points,
+          sentence: q.sentence.trim(),
+          split_mode: q.split_mode,
+          correct_tokens: tokens,
+        })
       }
     }
 
@@ -340,13 +510,12 @@ export function ExerciseEditorDrawer({
     }
   }
 
-  const parsedPreviewMaxScore = Number(maxScore)
-  const validPreviewMaxScore =
-    Number.isFinite(parsedPreviewMaxScore) && parsedPreviewMaxScore > 0
-      ? Math.round(parsedPreviewMaxScore * 100) / 100
-      : 0
-  const distributedPoints = splitTotalScoreEvenly(validPreviewMaxScore, questions.length)
-  const totalPoints = validPreviewMaxScore
+  const distributedPoints = splitTotalScoreEvenly(10, questions.length)
+  const totalPoints = 10
+  const perQuestionScoreLabel =
+    questions.length > 0
+      ? Number((10 / questions.length).toFixed(2)).toString()
+      : '0'
 
   const latestQuestionType: CourseExerciseQuestionType =
     questions[questions.length - 1]?.question_type ?? 'multiple_choice'
@@ -378,7 +547,7 @@ export function ExerciseEditorDrawer({
                 {isEdit ? 'Chỉnh sửa bài tập khóa học' : 'Tạo bài tập mới cho khóa học'}
               </h2>
               <p className="mt-0.5 text-xs text-ink-500">
-                Hỗ trợ trắc nghiệm (1 hoặc nhiều đáp án, không giới hạn lựa chọn) và điền từ vào chỗ trống (nhiều đáp án đúng).
+                Hỗ trợ trắc nghiệm, điền từ vào chỗ trống, nối cặp và sắp xếp câu.
               </p>
             </div>
           </div>
@@ -412,7 +581,7 @@ export function ExerciseEditorDrawer({
                     id="ex-title"
                     type="text"
                     className={`${inputClass} mt-1.5`}
-                    placeholder="VD: Bài tập tổng hợp Thì hiện tại & Từ vựng Unit 1-3"
+                    placeholder="VD: Bài tập tổng hợp thì hiện tại & từ vựng Unit 1-3"
                     value={title}
                     maxLength={200}
                     onChange={(e) => setTitle(e.target.value)}
@@ -420,20 +589,13 @@ export function ExerciseEditorDrawer({
                 </div>
 
                 <div>
-                  <label htmlFor="ex-max-score" className="text-xs font-bold text-ink-900">
-                    Tổng điểm <span className="text-brand-600">*</span>
-                  </label>
-                  <input
-                    id="ex-max-score"
-                    type="number"
-                    min={1}
-                    max={1000}
-                    step="any"
-                    className={`${inputClass} mt-1.5`}
-                    placeholder="10"
-                    value={maxScore}
-                    onChange={(e) => setMaxScore(e.target.value)}
-                  />
+                  <span className="text-xs font-bold text-ink-900">Thang điểm</span>
+                  <div className="mt-1.5 flex h-[38px] items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ink-900">
+                    <span>10 điểm</span>
+                    <span className="text-[11px] font-medium text-ink-500">
+                      {questions.length > 0 ? `10/${questions.length} ≈ ${perQuestionScoreLabel}đ/câu` : 'Chia đều'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -522,6 +684,22 @@ export function ExerciseEditorDrawer({
                       >
                         Điền từ vào chỗ trống
                       </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => addQuestion('matching')}
+                        className="block w-full whitespace-nowrap px-3.5 py-2 text-left text-xs font-semibold text-ink-800 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
+                      >
+                        Nối cặp
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => addQuestion('reorder')}
+                        className="block w-full whitespace-nowrap px-3.5 py-2 text-left text-xs font-semibold text-ink-800 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
+                      >
+                        Sắp xếp câu
+                      </button>
                     </div>
                   )}
                 </div>
@@ -559,6 +737,8 @@ export function ExerciseEditorDrawer({
                         >
                           <option value="multiple_choice">Trắc nghiệm</option>
                           <option value="fill_blank">Điền từ vào chỗ trống</option>
+                          <option value="matching">Nối cặp</option>
+                          <option value="reorder">Sắp xếp câu</option>
                         </select>
                         <ChevronDown
                           className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-400"
@@ -584,52 +764,100 @@ export function ExerciseEditorDrawer({
                     </div>
                   </div>
 
-                  {/* Nội dung câu hỏi */}
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-bold text-ink-900">
-                        Nội dung câu hỏi <span className="text-brand-600">*</span>
-                      </label>
-                      {question.question_type === 'fill_blank' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateQuestion(question.localId, (q) => {
-                              if (q.question_type !== 'fill_blank') return q
-                              const separator = q.content.endsWith(' ') || q.content === '' ? '' : ' '
-                              const nextContent = `${q.content}${separator}___ `
-                              const blankMatches = (nextContent.match(/___/g) ?? []).length
-                              const nextBlanks = [...q.blanks]
-                              while (nextBlanks.length < blankMatches) {
-                                nextBlanks.push({ accepted_answers: [], draftInput: '' })
-                              }
-                              return { ...q, content: nextContent, blanks: nextBlanks }
-                            })
-                          }
-                          className="inline-flex h-6 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
-                        >
-                          <Plus className="size-3" />
-                          Chèn ô trống (___)
-                        </button>
-                      )}
+                  {/* Nội dung câu hỏi (chỉ hiển thị ô nhập nội dung cho Trắc nghiệm / Điền từ / Nối cặp) */}
+                  {question.question_type !== 'reorder' && (
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-ink-900">
+                          {question.question_type === 'matching'
+                            ? 'Tiêu đề / hướng dẫn câu nối'
+                            : 'Nội dung câu hỏi'}{' '}
+                          {question.question_type !== 'matching' && (
+                            <span className="text-brand-600">*</span>
+                          )}
+                        </label>
+                        {question.question_type === 'fill_blank' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateQuestion(question.localId, (q) => {
+                                if (q.question_type !== 'fill_blank') return q
+                                const separator = q.content.endsWith(' ') || q.content === '' ? '' : ' '
+                                const nextContent = `${q.content}${separator}___ `
+                                const blankMatches = (nextContent.match(/___/g) ?? []).length
+                                const nextBlanks = [...q.blanks]
+                                while (nextBlanks.length < blankMatches) {
+                                  nextBlanks.push({ accepted_answers: [], draftInput: '' })
+                                }
+                                return { ...q, content: nextContent, blanks: nextBlanks }
+                              })
+                            }
+                            className="inline-flex h-6 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
+                          >
+                            <Plus className="size-3" />
+                            Chèn ô trống (___)
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        rows={question.question_type === 'matching' ? 1 : 2}
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-400 focus:border-brand-600 focus:bg-white focus:ring-1 focus:ring-brand-600"
+                        placeholder={
+                          question.question_type === 'multiple_choice'
+                            ? 'Nhập câu hỏi trắc nghiệm...'
+                            : question.question_type === 'matching'
+                              ? 'VD: Nối cặp từ tương ứng'
+                              : 'VD: She ___ to school every morning. (dùng ___ cho mỗi chỗ trống)'
+                        }
+                        value={question.content}
+                        onChange={(e) =>
+                          updateQuestion(question.localId, (q) => ({ ...q, content: e.target.value }))
+                        }
+                      />
                     </div>
-                    <textarea
-                      rows={2}
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-400 focus:border-brand-600 focus:bg-white focus:ring-1 focus:ring-brand-600"
-                      placeholder={
-                        question.question_type === 'multiple_choice'
-                          ? 'Nhập câu hỏi trắc nghiệm...'
-                          : 'VD: She ___ to school every morning. (dùng ___ cho mỗi chỗ trống)'
-                      }
-                      value={question.content}
-                      onChange={(e) =>
-                        updateQuestion(question.localId, (q) => ({ ...q, content: e.target.value }))
-                      }
-                    />
-                  </div>
+                  )}
 
                   {/* Chi tiết theo loại câu hỏi */}
-                  {question.question_type === 'multiple_choice' ? (
+                  {question.question_type === 'matching' ? (
+                    <MatchingQuestionForm
+                      question={{
+                        id: question.localId,
+                        type: 'matching',
+                        label: question.content,
+                        pairs: question.pairs,
+                      }}
+                      onChange={(updated) =>
+                        updateQuestion(question.localId, (q) =>
+                          q.question_type === 'matching'
+                            ? { ...q, pairs: updated.pairs }
+                            : q
+                        )
+                      }
+                    />
+                  ) : question.question_type === 'reorder' ? (
+                    <SentenceOrderQuestionForm
+                      question={{
+                        id: question.localId,
+                        type: 'sentence_order',
+                        label: question.content,
+                        sentence: question.sentence,
+                        splitMode: question.split_mode,
+                        shuffledTokens: question.shuffled_tokens,
+                      }}
+                      onChange={(updated) =>
+                        updateQuestion(question.localId, (q) =>
+                          q.question_type === 'reorder'
+                            ? {
+                                ...q,
+                                sentence: updated.sentence,
+                                split_mode: updated.splitMode,
+                                shuffled_tokens: updated.shuffledTokens,
+                              }
+                            : q
+                        )
+                      }
+                    />
+                  ) : question.question_type === 'multiple_choice' ? (
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-ink-900">
@@ -920,7 +1148,11 @@ export function ExerciseEditorDrawer({
                   Thêm nhanh (cùng loại:{' '}
                   {latestQuestionType === 'multiple_choice'
                     ? 'Trắc nghiệm'
-                    : 'Điền từ vào chỗ trống'}
+                    : latestQuestionType === 'fill_blank'
+                      ? 'Điền từ vào chỗ trống'
+                      : latestQuestionType === 'matching'
+                        ? 'Nối cặp'
+                        : 'Sắp xếp câu'}
                   )
                 </span>
               </button>

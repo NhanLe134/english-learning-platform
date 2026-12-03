@@ -50,9 +50,12 @@ export interface AdminPaymentOrder {
   courseDetails?: AdminPaymentCourseDetails | null
 }
 
+export type PaymentProductType = 'ALL' | 'course' | 'ebook' | 'workshop'
+
 export interface PaymentOrderQueryParams {
   search: string
   status: 'ALL' | PaymentOrderStatus
+  productType: PaymentProductType
   enrollment: 'ALL' | 'has_enrollment' | 'missing_enrollment'
   courseId?: string
   dateFrom: string
@@ -92,6 +95,7 @@ export interface AdminPaymentAction {
 export interface PaymentFilterState {
   search: string
   status: 'ALL' | PaymentOrderStatus
+  productType: PaymentProductType
   enrollment: 'ALL' | 'has_enrollment' | 'missing_enrollment'
   courseId?: string
   dateFrom: string

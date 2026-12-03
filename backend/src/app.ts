@@ -50,7 +50,7 @@ app.use(cors({
   },
   credentials: true,
 }))
-app.use('/api/exercises', express.json({ limit: '256kb' }))
+app.use('/api/exercises', express.json({ limit: '5mb' }))
 app.use(express.json({
   limit: '16kb',
   verify: (request, _response, body) => {

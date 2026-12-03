@@ -145,12 +145,29 @@ export function ExercisePreviewModal({
                     {question.pairs.map((pair, pIdx) => (
                       <div
                         key={pair.id}
-                        className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm font-medium text-[#17181C]"
+                        className="flex items-start gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm font-medium text-[#17181C]"
                       >
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#C8102E] text-[11px] font-bold text-white">
+                        <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#C8102E] text-[11px] font-bold text-white">
                           A{pIdx + 1}
                         </span>
-                        <span className="truncate">{pair.left.trim() || '(Chưa nhập)'}</span>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          {pair.leftImageUrl && (
+                            <img
+                              src={pair.leftImageUrl}
+                              alt={pair.left || `Ảnh A${pIdx + 1}`}
+                              className="max-h-24 rounded-lg object-cover"
+                            />
+                          )}
+                          {pair.left.trim() && (
+                            <p className="whitespace-pre-wrap break-words">{pair.left.trim()}</p>
+                          )}
+                          {pair.leftAudioUrl && (
+                            <audio controls src={pair.leftAudioUrl} className="h-7 w-full" preload="none" />
+                          )}
+                          {!pair.left.trim() && !pair.leftImageUrl && !pair.leftAudioUrl && (
+                            <span className="text-[#9CA3AF]">(Chưa nhập)</span>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -158,12 +175,27 @@ export function ExercisePreviewModal({
                     {question.pairs.map((pair, pIdx) => (
                       <div
                         key={pair.id}
-                        className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#3D4046]"
+                        className="flex items-start gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#3D4046]"
                       >
-                        <ArrowLeftRight className="size-3.5 shrink-0 text-[#C8102E]" aria-hidden />
-                        <span className="truncate">
-                          {pair.right.trim() || `(Chưa nhập ý nghĩa ${pIdx + 1})`}
-                        </span>
+                        <ArrowLeftRight className="mt-1 size-3.5 shrink-0 text-[#C8102E]" aria-hidden />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          {pair.rightImageUrl && (
+                            <img
+                              src={pair.rightImageUrl}
+                              alt={pair.right || `Ảnh B${pIdx + 1}`}
+                              className="max-h-24 rounded-lg object-cover"
+                            />
+                          )}
+                          {pair.right.trim() && (
+                            <p className="whitespace-pre-wrap break-words">{pair.right.trim()}</p>
+                          )}
+                          {pair.rightAudioUrl && (
+                            <audio controls src={pair.rightAudioUrl} className="h-7 w-full" preload="none" />
+                          )}
+                          {!pair.right.trim() && !pair.rightImageUrl && !pair.rightAudioUrl && (
+                            <span className="text-[#9CA3AF]">{`(Chưa nhập ý nghĩa ${pIdx + 1})`}</span>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>

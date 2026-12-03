@@ -43,7 +43,7 @@ export function VideoSourceSection({
       icon={Video}
       title={
         <>
-          2. Nguồn Video bài giảng
+          2. Nguồn video bài giảng
           <span className="rounded-sm border border-brand-100 bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold leading-[15px] text-brand-600">
             BẮT BUỘC
           </span>
@@ -108,7 +108,7 @@ export function VideoSourceSection({
             <p className="text-[11px] leading-relaxed text-ink-400">
               {source === 'youtube'
                 ? 'Video YouTube nên đặt "Không liệt kê (Unlisted)" — miễn phí, không hiện trên kênh/tìm kiếm, nhúng phát bình thường. Riêng tư (Private) sẽ KHÔNG phát được.'
-                : 'File Google Drive phải bật chia sẻ "Bất kỳ ai có liên kết" — để ở chế độ Riêng tư học viên sẽ không xem được.'}
+                : 'File Google Drive phải bật chia sẻ "Bất kỳ ai có liên kết" — để ở chế độ riêng tư học viên sẽ không xem được.'}
             </p>
           )}
         </div>

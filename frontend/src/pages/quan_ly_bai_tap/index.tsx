@@ -233,7 +233,7 @@ export function QuanLyBaiTapPage() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
                 <div>
-                  <h1 className="text-2xl font-bold text-ink-900">Quản lý Bài tập theo Khóa học</h1>
+                  <h1 className="text-2xl font-bold text-ink-900">Quản lý bài tập theo khóa học</h1>
                   <p className="mt-1 text-sm text-ink-500">
                     Chọn một khóa học bên dưới để xem và quản lý bộ bài tập của toàn bộ khóa.
                   </p>
@@ -244,7 +244,7 @@ export function QuanLyBaiTapPage() {
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-ink-800 hover:bg-slate-50 cursor-pointer"
                 >
                   <ArrowLeft size={14} />
-                  Quay lại Quản lý khóa học
+                  Quay lại quản lý khóa học
                 </button>
               </div>
 

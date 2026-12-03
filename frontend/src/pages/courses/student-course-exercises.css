@@ -224,6 +224,61 @@
   min-width: 0;
 }
 
+/* Unified Single Section for Exercise Header + Questions + Submit Bar */
+.ex-unified-sheet {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  padding: 24px 26px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.ex-sheet-header {
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #F1F3F5;
+}
+
+.ex-sheet-header .ex-intro-desc {
+  margin-bottom: 0;
+}
+
+.ex-sheet-state {
+  padding: 40px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #6B7076;
+  font-size: 14px;
+}
+
+.ex-sheet-questions {
+  display: flex;
+  flex-direction: column;
+}
+
+.ex-sheet-question-block {
+  scroll-margin-top: 90px;
+}
+
+.ex-sheet-question-block.has-divider {
+  margin-top: 26px;
+  padding-top: 26px;
+  border-top: 1px solid #E5E7EB;
+}
+
+.ex-sheet-footer {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid #F1F3F5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .ex-questions-stack {
   display: flex;
   flex-direction: column;
@@ -800,19 +855,25 @@
 }
 
 .ex-match-image {
-  width: 100%;
-  max-height: 110px;
-  object-fit: cover;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 160px;
+  height: auto;
+  object-fit: contain;
   border-radius: 8px;
   border: 1px solid #E5E7EB;
+  align-self: flex-start;
 }
 
 .ex-match-text {
   font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.5;
   color: #17181C;
+  white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .ex-match-subtext {

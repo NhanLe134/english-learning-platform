@@ -5,11 +5,8 @@ import {
   ArrowUp,
   BookOpen,
   CheckCircle2,
-  Eye,
   LoaderCircle,
   Plus,
-  Save,
-  Send,
   Trash2,
 } from 'lucide-react'
 import { useAuth } from '../../auth/auth-context'
@@ -19,7 +16,6 @@ import { Sidebar } from '../../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../../quan_ly_nguoi_dung/components/TopHeader'
 import { exerciseApi } from '../services/exerciseApi'
 import type { ExerciseQuestionInput, SaveCourseExerciseInput } from '../types'
-import { ExercisePreviewModal } from './components/ExercisePreviewModal'
 import { FillBlankQuestionForm } from './components/FillBlankQuestionForm'
 import { MatchingQuestionForm } from './components/MatchingQuestionForm'
 import { MultipleChoiceQuestionForm } from './components/MultipleChoiceQuestionForm'
@@ -96,7 +92,15 @@ function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
     return !question.label.trim() && question.blanks.every((b) => b.acceptedAnswers.length === 0)
   }
   if (question.type === 'matching') {
-    return question.pairs.every((p) => !p.left.trim() && !p.right.trim())
+    return question.pairs.every(
+      (p) =>
+        !p.left.trim() &&
+        !p.right.trim() &&
+        !p.leftImageUrl?.trim() &&
+        !p.leftAudioUrl?.trim() &&
+        !p.rightImageUrl?.trim() &&
+        !p.rightAudioUrl?.trim()
+    )
   }
   return !question.sentence.trim()
 }
@@ -119,7 +123,6 @@ export function TaoBaiTapPage() {
     createEmptyMatchingQuestion(),
   ])
   const [saving, setSaving] = useState(false)
-  const [showPreview, setShowPreview] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [formSuccess, setFormSuccess] = useState<string | null>(null)
 
@@ -163,7 +166,15 @@ export function TaoBaiTapPage() {
               id: q.id,
               type: 'matching',
               label: q.content,
-              pairs: q.pairs.map((p) => ({ id: p.id, left: p.left, right: p.right })),
+              pairs: q.pairs.map((p) => ({
+                id: p.id,
+                left: p.left,
+                right: p.right,
+                leftImageUrl: p.left_image_url,
+                leftAudioUrl: p.left_audio_url,
+                rightImageUrl: p.right_image_url,
+                rightAudioUrl: p.right_audio_url,
+              })),
             })
           } else if (q.question_type === 'reorder') {
             const sentence = q.sentence ?? (q.correct_tokens ?? []).join(' ')
@@ -354,6 +365,10 @@ export function TaoBaiTapPage() {
           pairs: q.pairs.map((p) => ({
             left: p.left.trim(),
             right: p.right.trim(),
+            ...(p.leftImageUrl?.trim() ? { left_image_url: p.leftImageUrl.trim() } : {}),
+            ...(p.leftAudioUrl?.trim() ? { left_audio_url: p.leftAudioUrl.trim() } : {}),
+            ...(p.rightImageUrl?.trim() ? { right_image_url: p.rightImageUrl.trim() } : {}),
+            ...(p.rightAudioUrl?.trim() ? { right_audio_url: p.rightAudioUrl.trim() } : {}),
           })),
         }
       }
@@ -372,7 +387,7 @@ export function TaoBaiTapPage() {
       title: exerciseTitle.trim(),
       description: null,
       time_limit_minutes: null,
-      max_score: questionInputs.length * 10,
+      max_score: 10,
       status,
       questions: questionInputs,
     }
@@ -388,7 +403,7 @@ export function TaoBaiTapPage() {
       setSavedExerciseId(saved.id)
       setFormSuccess(
         status === 'published'
-          ? 'Đã xuất bản bài tập lên khóa học thành công!'
+          ? 'Đã tạo bài tập cho khóa học thành công!'
           : 'Đã lưu bản nháp bài tập lên hệ thống.'
       )
     } catch (err) {
@@ -414,59 +429,26 @@ export function TaoBaiTapPage() {
             { label: 'Hệ thống', href: '/admin/dashboard' },
             { label: 'Quản lý khóa học', href: '/admin/courses' },
             ...(courseName ? [{ label: courseName, href: courseDetailHref }] : []),
-            { label: 'Tạo Bài Tập Mới' },
+            { label: 'Tạo bài tập mới' },
           ]}
         />
 
         <main className="min-h-screen bg-[#F9FAFB] px-6 py-6 sm:px-8">
           <div className="mx-auto flex max-w-5xl flex-col gap-6 pb-16">
-            {/* Top Card: Header + Actions + Exercise Title */}
+            {/* Top Card: Header + Exercise Title */}
             <section className="rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-2xs">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl font-bold tracking-tight text-[#17181C]">
-                    Tạo Bài Tập Mới
-                  </h1>
-                  <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-1 text-xs font-medium text-[#3D4046]">
-                    <BookOpen className="size-3.5 text-[#C8102E]" aria-hidden />
-                    <span>
-                      Khóa học:{' '}
-                      <strong className="font-bold text-[#17181C]">
-                        {courseName || 'Chưa chọn khóa học'}
-                      </strong>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowPreview(true)}
-                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-[#17181C] transition-colors hover:border-[#C8102E] hover:bg-[#FEF1F2] hover:text-[#C8102E]"
-                  >
-                    <Eye className="size-4" />
-                    Xem Trước
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSave('draft')}
-                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 text-xs font-semibold text-[#17181C] transition-colors hover:border-[#C8102E] hover:bg-[#FEF1F2] hover:text-[#C8102E] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
-                    Lưu Nháp
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSave('published')}
-                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#C8102E] px-4 text-xs font-bold text-white shadow-[0_2px_8px_rgba(200,16,46,0.25)] transition-colors hover:bg-[#A30D26] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
-                    Xuất Bản Bài Tập
-                  </button>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#17181C]">
+                  Tạo bài tập mới
+                </h1>
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-1 text-xs font-medium text-[#3D4046]">
+                  <BookOpen className="size-3.5 text-[#C8102E]" aria-hidden />
+                  <span>
+                    Khóa học:{' '}
+                    <strong className="font-bold text-[#17181C]">
+                      {courseName || 'Chưa chọn khóa học'}
+                    </strong>
+                  </span>
                 </div>
               </div>
 
@@ -485,7 +467,7 @@ export function TaoBaiTapPage() {
                     setExerciseTitle(e.target.value)
                     if (formError) setFormError(null)
                   }}
-                  placeholder="VD: Bài Tập Thực Hành 04: Connected Speech & Idiomatic Expressions"
+                  placeholder="VD: Bài tập thực hành 04: Connected Speech & Idiomatic Expressions"
                   className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 text-sm font-semibold text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:bg-white focus:ring-2 focus:ring-[#C8102E]/10"
                 />
               </div>
@@ -772,18 +754,22 @@ export function TaoBaiTapPage() {
                 </button>
               </section>
             )}
+
+            {/* Bottom Submit Action Bar */}
+            <div className="flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-6 py-4 shadow-2xs">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave('published')}
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#C8102E] px-5 text-xs font-bold text-white shadow-[0_2px_8px_rgba(200,16,46,0.25)] transition-colors hover:bg-[#A30D26] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving && <LoaderCircle className="size-4 animate-spin" />}
+                <span>{saving ? 'Đang tạo bài tập…' : 'Tạo bài tập'}</span>
+              </button>
+            </div>
           </div>
         </main>
       </div>
-
-      {showPreview && (
-        <ExercisePreviewModal
-          courseName={courseName}
-          title={exerciseTitle}
-          questions={getEffectiveQuestions()}
-          onClose={() => setShowPreview(false)}
-        />
-      )}
     </div>
   )
 }

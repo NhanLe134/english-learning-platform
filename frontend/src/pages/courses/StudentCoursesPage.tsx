@@ -63,7 +63,7 @@ function mapBackendEnrolledCourse(item: BackendEnrolledCourse): MyCourse {
     instructor: item.teacher?.full_name || '',
     thumbnailUrl: item.thumbnail_url || '',
     status: isCompleted ? 'completed' : 'in_progress',
-    statusLabel: isCompleted ? 'Đã Hoàn Thành' : 'Đang Học',
+    statusLabel: isCompleted ? 'Đã hoàn thành' : 'Đang học',
     lastActive: item.last_active || '',
     totalLessons: item.total_lessons,
     completedLessons: item.completed_lessons,
@@ -287,12 +287,12 @@ export const StudentCoursesPage: React.FC = () => {
         <div className="student-portal-layout">
           {/* Main Content Area */}
           <div className="student-portal-main-col">
-            {/* Section 1: Khóa Học Của Tôi */}
+            {/* Section 1: Khóa học của tôi */}
             {!isOtherCoursesPage && (
               <section aria-labelledby="my-courses-heading">
                 <div className="section-header-row">
                   <div className="section-title-group">
-                    <h2 id="my-courses-heading">Khóa Học Của Tôi</h2>
+                    <h2 id="my-courses-heading">Khóa học của tôi</h2>
                   </div>
 
                   <div className="section-controls-group">
@@ -319,7 +319,7 @@ export const StudentCoursesPage: React.FC = () => {
                     role="tab"
                     aria-selected={statusFilter === 'all'}
                   >
-                    <span className="filter-tab-label">Tất Cả</span>
+                    <span className="filter-tab-label">Tất cả</span>
                     <span className="filter-tab-count">({totalCount})</span>
                   </button>
                   <button
@@ -329,7 +329,7 @@ export const StudentCoursesPage: React.FC = () => {
                     role="tab"
                     aria-selected={statusFilter === 'in_progress'}
                   >
-                    <span className="filter-tab-label">Đang Học</span>
+                    <span className="filter-tab-label">Đang học</span>
                     <span className="filter-tab-count">({inProgressCount})</span>
                   </button>
                   <button
@@ -339,7 +339,7 @@ export const StudentCoursesPage: React.FC = () => {
                     role="tab"
                     aria-selected={statusFilter === 'completed'}
                   >
-                    <span className="filter-tab-label">Đã Hoàn Thành</span>
+                    <span className="filter-tab-label">Đã hoàn thành</span>
                     <span className="filter-tab-count">({completedCount})</span>
                   </button>
                 </div>
@@ -399,12 +399,12 @@ export const StudentCoursesPage: React.FC = () => {
               </section>
             )}
 
-            {/* Section 2: Các Khóa Học Khác */}
+            {/* Section 2: Các khóa học khác */}
             {isOtherCoursesPage && (
               <section aria-labelledby="other-courses-heading">
                 <div className="section-header-row">
                   <div className="section-title-group">
-                    <h2 id="other-courses-heading">Các Khóa Học Khác</h2>
+                    <h2 id="other-courses-heading">Các khóa học khác</h2>
                     <p>Khám phá các khóa học và lựa chọn lộ trình phù hợp với bạn.</p>
                   </div>
                   <div className="search-input-wrapper">

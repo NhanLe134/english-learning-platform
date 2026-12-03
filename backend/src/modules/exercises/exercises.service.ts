@@ -20,7 +20,31 @@ const OPTION_MAX_LENGTH = 500
 const ACCEPTED_ANSWER_MAX_LENGTH = 200
 const MAX_TIME_LIMIT_MINUTES = 600
 const DEFAULT_EXERCISE_MAX_SCORE = 10
-const MAX_EXERCISE_SCORE = 1000
+
+function normalizeMediaUrl(
+  raw: unknown,
+  kind: 'image' | 'audio',
+  label: string
+): string | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'string') {
+    throw new ExerciseRequestError(`${label} không hợp lệ.`, 400)
+  }
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  const isHttp = /^https?:\/\/\S+$/i.test(trimmed)
+  const isDataUrl =
+    kind === 'image'
+      ? /^data:image\/[a-z0-9.+-]+;base64,/i.test(trimmed)
+      : /^data:audio\/[a-z0-9.+-]+;base64,/i.test(trimmed)
+  if (!isHttp && !isDataUrl) {
+    throw new ExerciseRequestError(
+      `${label} phải là đường dẫn http(s) hoặc tệp ${kind === 'image' ? 'hình ảnh' : 'âm thanh'} hợp lệ.`,
+      400
+    )
+  }
+  return trimmed
+}
 
 /**
  * Chia đều tổng điểm (làm tròn 2 chữ số thập phân) cho từng câu hỏi,
@@ -94,9 +118,19 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
       }
     }
     if (question.question_type === 'matching') {
-      const leftItems = question.pairs.map((p) => ({ id: p.id, text: p.left }))
+      const leftItems = question.pairs.map((p) => ({
+        id: p.id,
+        text: p.left,
+        ...(p.left_image_url ? { image_url: p.left_image_url } : {}),
+        ...(p.left_audio_url ? { audio_url: p.left_audio_url } : {}),
+      }))
       const rightItems = deterministicShuffle(
-        question.pairs.map((p) => ({ id: p.right_id, text: p.right })),
+        question.pairs.map((p) => ({
+          id: p.right_id,
+          text: p.right,
+          ...(p.right_image_url ? { image_url: p.right_image_url } : {}),
+          ...(p.right_audio_url ? { audio_url: p.right_audio_url } : {}),
+        })),
         `${question.id}-matching`
       )
       return {
@@ -307,9 +341,31 @@ export class ExercisesService {
           rawPair && typeof rawPair === 'object' ? (rawPair as Record<string, unknown>) : {}
         const left = typeof pairObj.left === 'string' ? pairObj.left.trim() : ''
         const right = typeof pairObj.right === 'string' ? pairObj.right.trim() : ''
-        if (!left || !right) {
+        const leftImageUrl = normalizeMediaUrl(
+          pairObj.left_image_url,
+          'image',
+          `Câu hỏi ${index + 1} - cặp ${pairIdx + 1} (ảnh cột trái)`
+        )
+        const leftAudioUrl = normalizeMediaUrl(
+          pairObj.left_audio_url,
+          'audio',
+          `Câu hỏi ${index + 1} - cặp ${pairIdx + 1} (âm thanh cột trái)`
+        )
+        const rightImageUrl = normalizeMediaUrl(
+          pairObj.right_image_url,
+          'image',
+          `Câu hỏi ${index + 1} - cặp ${pairIdx + 1} (ảnh cột phải)`
+        )
+        const rightAudioUrl = normalizeMediaUrl(
+          pairObj.right_audio_url,
+          'audio',
+          `Câu hỏi ${index + 1} - cặp ${pairIdx + 1} (âm thanh cột phải)`
+        )
+        const hasLeft = Boolean(left || leftImageUrl || leftAudioUrl)
+        const hasRight = Boolean(right || rightImageUrl || rightAudioUrl)
+        if (!hasLeft || !hasRight) {
           throw new ExerciseRequestError(
-            `Câu hỏi ${index + 1}: cặp ${pairIdx + 1} cần nhập đủ cả cột trái và cột phải.`,
+            `Câu hỏi ${index + 1}: cặp ${pairIdx + 1} cần có ít nhất văn bản, hình ảnh hoặc âm thanh ở cả cột trái và cột phải.`,
             400
           )
         }
@@ -318,6 +374,10 @@ export class ExercisesService {
           right_id: typeof pairObj.right_id === 'string' ? pairObj.right_id.trim() : undefined,
           left,
           right,
+          ...(leftImageUrl ? { left_image_url: leftImageUrl } : {}),
+          ...(leftAudioUrl ? { left_audio_url: leftAudioUrl } : {}),
+          ...(rightImageUrl ? { right_image_url: rightImageUrl } : {}),
+          ...(rightAudioUrl ? { right_audio_url: rightAudioUrl } : {}),
         }
       })
 
@@ -335,7 +395,13 @@ export class ExercisesService {
       const rawTokens = Array.isArray(item.correct_tokens)
         ? item.correct_tokens.map((t) => String(t).trim()).filter(Boolean)
         : sentence
-            .split(splitMode === 'phrase' && (sentence.includes('/') || sentence.includes('|')) ? /[/|]+/ : /\s+/)
+            .split(
+              splitMode === 'phrase'
+                ? /\s{2,}/.test(sentence)
+                  ? /\s{2,}/
+                  : /[/|]+/
+                : /\s+/
+            )
             .map((t) => t.trim())
             .filter(Boolean)
 
@@ -411,17 +477,8 @@ export class ExercisesService {
       throw new ExerciseRequestError('Bài tập phải có ít nhất 1 câu hỏi.', 400)
     }
 
-    let maxScore = DEFAULT_EXERCISE_MAX_SCORE
-    if (body.max_score !== undefined && body.max_score !== null && body.max_score !== '') {
-      const parsedMaxScore = Number(body.max_score)
-      if (!Number.isFinite(parsedMaxScore) || parsedMaxScore <= 0 || parsedMaxScore > MAX_EXERCISE_SCORE) {
-        throw new ExerciseRequestError(
-          `Tổng điểm bài tập phải lớn hơn 0 và tối đa ${MAX_EXERCISE_SCORE}.`,
-          400
-        )
-      }
-      maxScore = Math.round(parsedMaxScore * 100) / 100
-    }
+    // Thang điểm bài tập luôn cố định 10 điểm và chia đều cho toàn bộ câu hỏi.
+    const maxScore = DEFAULT_EXERCISE_MAX_SCORE
 
     const validatedQuestions = body.questions.map((q, idx) => this.validateQuestionInput(q, idx))
     const distributedPoints = splitTotalScoreEvenly(maxScore, validatedQuestions.length)
@@ -446,7 +503,11 @@ export class ExercisesService {
   ): Promise<CourseExerciseSummary[]> {
     const { courseId } = await this.assertCourseAccess(courseIdentifier, user)
     const includeUnpublished = user.role === 'ADMIN' || user.role === 'TEACHER'
-    return this.repo.listByCourse(courseId, includeUnpublished)
+    return this.repo.listByCourse(
+      courseId,
+      includeUnpublished,
+      user.role === 'STUDENT' ? user.id : undefined
+    )
   }
 
   async getExerciseDetail(
@@ -561,12 +622,13 @@ export class ExercisesService {
 
     const results: SubmitCourseExerciseQuestionResult[] = []
     const storedAnswerPayloads = new Map<string, Record<string, unknown>>()
-    let earnedPoints = 0
-    let maxPoints = 0
+    const totalQuestions = exercise.questions.length
+    const maxPoints = totalQuestions > 0 ? DEFAULT_EXERCISE_MAX_SCORE : 0
+    const perQuestionPoints =
+      totalQuestions > 0 ? Math.round((DEFAULT_EXERCISE_MAX_SCORE / totalQuestions) * 100) / 100 : 0
     let correctCount = 0
 
     for (const question of exercise.questions) {
-      maxPoints += question.points
       const given = answersByQuestionId.get(question.id)
 
       if (question.question_type === 'multiple_choice') {
@@ -590,8 +652,7 @@ export class ExercisesService {
           selectedSorted.length === expectedSorted.length &&
           selectedSorted.every((val, idx) => val === expectedSorted[idx])
 
-        const questionEarned = isCorrect ? question.points : 0
-        earnedPoints += questionEarned
+        const questionEarned = isCorrect ? perQuestionPoints : 0
         if (isCorrect) correctCount += 1
 
         storedAnswerPayloads.set(question.id, { selected_indices: selectedSorted })
@@ -600,7 +661,7 @@ export class ExercisesService {
           question_type: 'multiple_choice',
           is_correct: isCorrect,
           earned_points: questionEarned,
-          max_points: question.points,
+          max_points: perQuestionPoints,
           correct_indices: expectedSorted,
         })
       } else if (question.question_type === 'fill_blank') {
@@ -624,8 +685,7 @@ export class ExercisesService {
             )
           })
 
-        const questionEarned = isCorrect ? question.points : 0
-        earnedPoints += questionEarned
+        const questionEarned = isCorrect ? perQuestionPoints : 0
         if (isCorrect) correctCount += 1
 
         storedAnswerPayloads.set(question.id, { blank_answers: rawBlankAnswers })
@@ -634,7 +694,7 @@ export class ExercisesService {
           question_type: 'fill_blank',
           is_correct: isCorrect,
           earned_points: questionEarned,
-          max_points: question.points,
+          max_points: perQuestionPoints,
           accepted_answers_per_blank: question.blanks.map((b) => b.accepted_answers),
         })
       } else if (question.question_type === 'matching') {
@@ -653,8 +713,7 @@ export class ExercisesService {
           question.pairs.length > 0 &&
           question.pairs.every((pair) => submittedPairs[pair.id] === pair.right_id)
 
-        const questionEarned = isCorrect ? question.points : 0
-        earnedPoints += questionEarned
+        const questionEarned = isCorrect ? perQuestionPoints : 0
         if (isCorrect) correctCount += 1
 
         storedAnswerPayloads.set(question.id, { matching_pairs: submittedPairs })
@@ -663,7 +722,7 @@ export class ExercisesService {
           question_type: 'matching',
           is_correct: isCorrect,
           earned_points: questionEarned,
-          max_points: question.points,
+          max_points: perQuestionPoints,
         })
       } else {
         const rawOrdered = Array.isArray(given?.ordered_tokens)
@@ -679,8 +738,7 @@ export class ExercisesService {
               normalizeBlankAnswer(rawOrdered[idx] ?? '', false)
           )
 
-        const questionEarned = isCorrect ? question.points : 0
-        earnedPoints += questionEarned
+        const questionEarned = isCorrect ? perQuestionPoints : 0
         if (isCorrect) correctCount += 1
 
         storedAnswerPayloads.set(question.id, { ordered_tokens: rawOrdered })
@@ -689,12 +747,16 @@ export class ExercisesService {
           question_type: 'reorder',
           is_correct: isCorrect,
           earned_points: questionEarned,
-          max_points: question.points,
+          max_points: perQuestionPoints,
         })
       }
     }
 
-    const scorePercent = maxPoints > 0 ? Math.round((earnedPoints / maxPoints) * 100) : 0
+    const earnedPoints =
+      totalQuestions > 0
+        ? Math.round((correctCount / totalQuestions) * DEFAULT_EXERCISE_MAX_SCORE * 100) / 100
+        : 0
+    const scorePercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0
     const passed = results.length > 0 && scorePercent >= 60
 
     let attemptSaved = false

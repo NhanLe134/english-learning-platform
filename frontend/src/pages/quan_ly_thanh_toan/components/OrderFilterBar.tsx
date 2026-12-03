@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react'
 import { Search, Calendar } from 'lucide-react'
-import type { PaymentFilterState, PaymentOrderStatus } from '../types'
+import type { PaymentFilterState, PaymentOrderStatus, PaymentProductType } from '../types'
 
 interface OrderFilterBarProps {
   filters: PaymentFilterState
@@ -13,6 +13,13 @@ const STATUS_OPTIONS: { value: PaymentOrderStatus | 'ALL'; label: string }[] = [
   { value: 'pending', label: 'Chưa thanh toán' },
   { value: 'failed', label: 'Thất bại' },
   { value: 'refunded', label: 'Đã hoàn tiền' },
+]
+
+const PRODUCT_TYPE_OPTIONS: { value: PaymentProductType; label: string }[] = [
+  { value: 'ALL', label: 'Tất cả sản phẩm' },
+  { value: 'course', label: 'Khóa học' },
+  { value: 'ebook', label: 'Ebook' },
+  { value: 'workshop', label: 'Workshop' },
 ]
 
 export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
@@ -33,9 +40,9 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
     [onFilterChange]
   )
 
-  const handleCourseChange = useCallback(
+  const handleProductTypeChange = useCallback(
     (value: string) => {
-      onFilterChange({ courseId: value || undefined, page: 1 })
+      onFilterChange({ productType: value as PaymentProductType, page: 1 })
     },
     [onFilterChange]
   )
@@ -88,11 +95,15 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
         <div className="filter-group">
           <label className="filter-label">Sản phẩm (ebook, khóa học, workshop)</label>
           <select
-            value={filters.courseId ?? ''}
-            onChange={(e) => handleCourseChange(e.target.value)}
+            value={filters.productType}
+            onChange={(e) => handleProductTypeChange(e.target.value)}
             className="filter-select"
           >
-            <option value="">Tất cả sản phẩm</option>
+            {PRODUCT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
         </div>
 

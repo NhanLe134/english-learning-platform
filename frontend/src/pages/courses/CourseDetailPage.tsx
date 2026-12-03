@@ -89,7 +89,7 @@ export function CourseDetailPage({ identifier }: { identifier: string }) {
             <a href="/">Trang chủ</a>
           )}
           <span>›</span><a href="/course">{isAuthenticatedStudent ? 'Các khóa học khác' : 'Khóa học'}</a>
-          <span>›</span><span>{course?.title ?? 'Chi Tiết Khóa Học'}</span>
+          <span>›</span><span>{course?.title ?? 'Chi tiết khóa học'}</span>
         </nav>
 
         {loading && <div className="course-detail-loading" role="status">Đang tải thông tin khóa học…</div>}
@@ -225,10 +225,10 @@ export function CourseDetailPage({ identifier }: { identifier: string }) {
             </div>
             {discount > 0 && <p className="course-purchase-promo"><Clock3 size={13} /> Ưu đãi đang áp dụng cho khóa học</p>}
             <button type="button" className="course-register-button" onClick={register}>
-              <UserRound size={14} /> Đăng Ký Khóa Ngay
+              <UserRound size={14} /> Đăng ký khóa ngay
             </button>
             <a href="/contact" className="course-free-consultation">
-              <Headphones size={14} /> Nhận Tư Vấn Lộ Trình Miễn Phí
+              <Headphones size={14} /> Nhận tư vấn lộ trình miễn phí
             </a>
             <p className="course-purchase-guarantee">
               Đội ngũ hỗ trợ đồng hành trong suốt quá trình học tập

@@ -176,8 +176,8 @@ describe('ExercisesService', () => {
 
     assert.equal(result.total_questions, 3)
     assert.equal(result.correct_count, 3)
-    assert.equal(result.earned_points, 5)
-    assert.equal(result.max_points, 5)
+    assert.equal(result.earned_points, 10)
+    assert.equal(result.max_points, 10)
     assert.equal(result.score_percent, 100)
     assert.equal(result.passed, true)
     assert.equal(result.attempt_saved, true)
@@ -208,9 +208,9 @@ describe('ExercisesService', () => {
     )
 
     assert.equal(result.correct_count, 1)
-    assert.equal(result.earned_points, 1)
-    assert.equal(result.max_points, 5)
-    assert.equal(result.score_percent, 20)
+    assert.equal(result.earned_points, 3.33)
+    assert.equal(result.max_points, 10)
+    assert.equal(result.score_percent, 33)
     assert.equal(result.passed, false)
     assert.equal(result.attempt_saved, false)
     assert.equal(savedAttempt, false)
@@ -267,5 +267,99 @@ describe('ExercisesService', () => {
       captured.questions.map((q) => q.points),
       [2, 2, 2, 2, 2]
     )
+  })
+
+  it('always grades on a fixed 10-point scale divided evenly across questions (e.g. 6 questions = 10/6)', async () => {
+    const sixQuestionExercise: CourseExerciseAdminDetail = {
+      ...makeSampleExercise(),
+      max_score: 10,
+      question_count: 6,
+      questions: Array.from({ length: 6 }, (_, i) => ({
+        id: `q-${i + 1}`,
+        sort_order: i + 1,
+        question_type: 'multiple_choice' as const,
+        content: `Question ${i + 1}`,
+        points: 1.67,
+        options: ['Correct', 'Wrong'],
+        allow_multiple: false,
+        correct_indices: [0],
+      })),
+    }
+
+    const service = new ExercisesService(
+      createFakeRepo({
+        findById: async () => sixQuestionExercise,
+      })
+    )
+
+    const result = await service.submitCourseExercise(
+      EXERCISE_ID,
+      { id: STUDENT_ID, role: 'STUDENT' },
+      {
+        answers: [
+          { question_id: 'q-1', selected_indices: [0] },
+          { question_id: 'q-2', selected_indices: [0] },
+          { question_id: 'q-3', selected_indices: [0] },
+          { question_id: 'q-4', selected_indices: [0] },
+          { question_id: 'q-5', selected_indices: [1] },
+          { question_id: 'q-6', selected_indices: [1] },
+        ],
+      }
+    )
+
+    assert.equal(result.total_questions, 6)
+    assert.equal(result.correct_count, 4)
+    assert.equal(result.max_points, 10)
+    assert.equal(result.earned_points, 6.67)
+    assert.equal(result.score_percent, 67)
+    assert.equal(result.passed, true)
+  })
+
+  it('supports image, audio, and long sentences in matching pairs', async () => {
+    let savedInput: SaveCourseExerciseInput | null = null
+    const service = new ExercisesService(
+      createFakeRepo({
+        createForCourse: async (_courseId: string, _ownerId: string, input: SaveCourseExerciseInput) => {
+          savedInput = input
+          return makeSampleExercise()
+        },
+      })
+    )
+
+    await service.createCourseExercise(
+      COURSE_ID,
+      { id: TEACHER_ID, role: 'ADMIN' },
+      {
+        title: 'Matching media exercise',
+        questions: [
+          {
+            question_type: 'matching',
+            content: 'Nối hình ảnh / âm thanh với câu mô tả',
+            pairs: [
+              {
+                left: '',
+                left_image_url: 'https://example.com/apple.jpg',
+                right: 'A sweet red or green fruit that grows on trees and is commonly eaten fresh.',
+              },
+              {
+                left: '',
+                left_audio_url: 'https://example.com/greeting.mp3',
+                right: '',
+                right_image_url: 'https://example.com/hello.png',
+              },
+            ],
+          },
+        ],
+      }
+    )
+
+    assert.ok(savedInput)
+    const firstQ = (savedInput as SaveCourseExerciseInput).questions[0]
+    assert.equal(firstQ?.question_type, 'matching')
+    if (firstQ?.question_type === 'matching') {
+      assert.equal(firstQ.pairs[0]?.left_image_url, 'https://example.com/apple.jpg')
+      assert.equal(firstQ.pairs[1]?.left_audio_url, 'https://example.com/greeting.mp3')
+      assert.equal(firstQ.pairs[1]?.right_image_url, 'https://example.com/hello.png')
+    }
   })
 })

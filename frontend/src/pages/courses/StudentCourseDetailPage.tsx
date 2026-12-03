@@ -2279,7 +2279,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                 href={isUnauthorized ? '/course' : '/student/courses'}
                 className="px-4 py-2.5 bg-brand-600 text-white rounded-xl text-xs font-bold hover:bg-brand-700 transition-colors"
               >
-                {isUnauthorized ? 'Xem danh sách khóa học' : 'Quay lại Khóa Học Của Tôi'}
+                {isUnauthorized ? 'Xem danh sách khóa học' : 'Quay lại khóa học của tôi'}
               </a>
               {!isUnauthorized && (
                 <button
@@ -2316,7 +2316,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
         <div className="student-breadcrumb-row">
           <nav aria-label="Điều hướng đường dẫn" className="student-breadcrumbs">
             <a href="/student/courses" className="student-breadcrumb-link">
-              Khóa Học Của Tôi
+              Khóa học của tôi
             </a>
             <span className="student-breadcrumb-separator">›</span>
             <a href="/student/courses" className="student-breadcrumb-link">
@@ -2332,7 +2332,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
 
           <a href="/student/courses" className="student-back-link">
             <ArrowLeft size={14} />
-            <span>Quay lại Khóa Học Của Tôi</span>
+            <span>Quay lại khóa học của tôi</span>
           </a>
         </div>
 
@@ -2349,7 +2349,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
               </div>
               <div className="course-meta-item">
                 <BookOpen size={14} className="text-brand-600" />
-                <span>{actualTotalLessons} Bài Học chuẩn hóa</span>
+                <span>{actualTotalLessons} bài học chuẩn hóa</span>
               </div>
             </div>
           </div>

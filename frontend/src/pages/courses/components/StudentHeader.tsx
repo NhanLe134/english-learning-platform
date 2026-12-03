@@ -78,7 +78,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
     {
       id: '1',
       title: 'Nhắc nhở học tập',
-      message: 'Bạn có bài học tiếp theo trong khóa Ngữ pháp Tiếng Anh.',
+      message: 'Bạn có bài học tiếp theo trong khóa Ngữ pháp tiếng Anh.',
       time: '15 phút trước',
       unread: true,
     },
@@ -337,7 +337,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
 
           {/* Section B: Navigation Links */}
           <nav className="student-drawer-nav" aria-label="Menu chính">
-            <div className="student-drawer-nav-group-title">Menu Điều Hướng</div>
+            <div className="student-drawer-nav-group-title">Menu điều hướng</div>
             <a
               href="/my-courses"
               className={`student-drawer-nav-item ${activePage === 'my-courses' ? 'active' : ''}`}
@@ -378,7 +378,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
 
           {/* Section C: Account Actions */}
           <section className="student-drawer-actions" aria-label="Tác vụ tài khoản">
-            <div className="student-drawer-nav-group-title">Tài Khoản & Tiện Ích</div>
+            <div className="student-drawer-nav-group-title">Tài khoản & tiện ích</div>
 
             {/* Notifications Toggle */}
             <button

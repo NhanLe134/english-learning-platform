@@ -279,11 +279,11 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 </span>
               </div>
               <div className="grid-item">
-                <span className="item-label">Mã giao dịch Cổng (Trace No):</span>
+                <span className="item-label">Mã giao dịch cổng (Trace No):</span>
                 <span className="item-value font-mono">{traceNo}</span>
               </div>
               <div className="grid-item">
-                <span className="item-label">Mã Ngân hàng phản hồi:</span>
+                <span className="item-label">Mã ngân hàng phản hồi:</span>
                 <span className="item-value font-mono">{bankResponseCode}</span>
               </div>
             </div>

@@ -98,7 +98,7 @@ export function SentenceOrderQuestionForm({
 
         {question.splitMode === 'phrase' && (
           <span className="text-xs text-[#6B7076]">
-            Dùng dấu <strong className="text-[#17181C]">/</strong> để ngăn cách các cụm từ
+            Nhập <strong className="text-[#17181C]">2 dấu cách liên tiếp</strong> để tách từng cụm từ
           </span>
         )}
       </div>
@@ -118,7 +118,7 @@ export function SentenceOrderQuestionForm({
           onChange={(e) => handleSentenceChange(e.target.value)}
           placeholder={
             question.splitMode === 'phrase'
-              ? 'VD: Practicing / every single day / will significantly improve / your pronunciation'
+              ? "VD: Hello  My name is Hoa  I'm  from VietNam"
               : 'VD: Practicing every day improves your pronunciation'
           }
           className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 text-sm font-medium text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:bg-white focus:ring-2 focus:ring-[#C8102E]/10"
