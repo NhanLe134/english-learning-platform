@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import {
   Archive,
   Banknote,
@@ -12,8 +12,11 @@ import {
   LoaderCircle,
   Plus,
   Save,
+  Upload,
   X,
 } from 'lucide-react'
+import { useAuth } from '../../auth/auth-context'
+import { uploadImageFile } from '../../../services/uploadApi'
 import type { UserProfile } from '../../quan_ly_nguoi_dung/types'
 import type { Course, CourseInput, CourseLevel } from '../types'
 
@@ -112,9 +115,35 @@ export function CourseDrawer({
       ? String(course.discounted_price)
       : ''
   )
+  const { accessToken, refreshSession } = useAuth()
   const [thumbnailUrl, setThumbnailUrl] = useState(course?.thumbnail_url ?? '')
+  const [uploadingThumbnail, setUploadingThumbnail] = useState(false)
+  const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null)
   const [status, setStatus] = useState<'published' | 'archived'>(course?.status === 'archived' ? 'archived' : 'published')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const handleThumbnailFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || isView) return
+    setThumbnailUploadError(null)
+    setUploadingThumbnail(true)
+    try {
+      const uploaded = await uploadImageFile(
+        file,
+        accessToken,
+        () => refreshSession().then((session) => session.accessToken),
+        'courses'
+      )
+      setThumbnailUrl(uploaded.url)
+    } catch (error) {
+      setThumbnailUploadError(
+        error instanceof Error ? error.message : 'Không thể tải ảnh bìa lên Cloudinary.'
+      )
+    } finally {
+      setUploadingThumbnail(false)
+    }
+  }
 
   const previewUrl = useMemo(() => {
     if (!thumbnailUrl.trim()) return null
@@ -488,16 +517,46 @@ export function CourseDrawer({
 
             <FormSection title="Ảnh bìa" icon={ImageIcon}>
               <div>
-                <label htmlFor="course-thumbnail" className={labelClass}>URL ảnh bìa</label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="course-thumbnail" className={labelClass}>URL ảnh bìa</label>
+                  {!isView && (
+                    <label
+                      className={`inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-ink-700 transition-colors ${
+                        uploadingThumbnail
+                          ? 'cursor-wait opacity-70'
+                          : 'cursor-pointer hover:border-brand-600 hover:text-brand-600'
+                      }`}
+                    >
+                      {uploadingThumbnail ? (
+                        <LoaderCircle className="size-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="size-3.5" />
+                      )}
+                      <span>{uploadingThumbnail ? 'Đang tải ảnh...' : 'Tải ảnh từ máy'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        disabled={uploadingThumbnail}
+                        className="hidden"
+                        onChange={(event) => void handleThumbnailFileChange(event)}
+                      />
+                    </label>
+                  )}
+                </div>
                 <input
                   id="course-thumbnail"
                   type="text"
-                  disabled={isView}
+                  disabled={isView || uploadingThumbnail}
                   className={`${inputClass} mt-1.5`}
                   placeholder="https://..."
                   value={thumbnailUrl}
                   onChange={(event) => setThumbnailUrl(event.target.value)}
                 />
+                {thumbnailUploadError && (
+                  <p role="alert" className="mt-1.5 text-[11px] font-medium text-rose-600">
+                    {thumbnailUploadError}
+                  </p>
+                )}
                 {previewUrl ? (
                   <img
                     src={previewUrl}

@@ -362,4 +362,102 @@ describe('ExercisesService', () => {
       assert.equal(firstQ.pairs[1]?.right_image_url, 'https://example.com/hello.png')
     }
   })
+
+  it('supports optional image_url and audio_url in reorder questions and preserves them for students', async () => {
+    let savedInput: SaveCourseExerciseInput | null = null
+    const reorderExercise: CourseExerciseAdminDetail = {
+      ...makeSampleExercise(),
+      questions: [
+        {
+          id: 'q-reorder-1',
+          sort_order: 1,
+          question_type: 'reorder',
+          content: 'Sắp xếp câu theo hình và âm thanh',
+          points: 10,
+          sentence: 'She reads books every morning',
+          split_mode: 'word',
+          correct_tokens: ['She', 'reads', 'books', 'every', 'morning'],
+          image_url: 'https://res.cloudinary.com/demo/image/upload/v1/reading.png',
+          audio_url: 'https://res.cloudinary.com/demo/video/upload/v1/reading.mp3',
+        },
+        {
+          id: 'q-reorder-2',
+          sort_order: 2,
+          question_type: 'reorder',
+          content: 'Sắp xếp câu không có media',
+          points: 10,
+          sentence: 'Hello world today',
+          split_mode: 'word',
+          correct_tokens: ['Hello', 'world', 'today'],
+        },
+      ],
+    }
+
+    const service = new ExercisesService(
+      createFakeRepo({
+        createForCourse: async (_courseId: string, _ownerId: string, input: SaveCourseExerciseInput) => {
+          savedInput = input
+          return reorderExercise
+        },
+        findById: async () => reorderExercise,
+      })
+    )
+
+    await service.createCourseExercise(
+      COURSE_ID,
+      { id: TEACHER_ID, role: 'ADMIN' },
+      {
+        title: 'Reorder media exercise',
+        questions: [
+          {
+            question_type: 'reorder',
+            content: 'Sắp xếp câu theo hình và âm thanh',
+            sentence: 'She reads books every morning',
+            split_mode: 'word',
+            correct_tokens: ['She', 'reads', 'books', 'every', 'morning'],
+            image_url: 'https://res.cloudinary.com/demo/image/upload/v1/reading.png',
+            audio_url: 'https://res.cloudinary.com/demo/video/upload/v1/reading.mp3',
+          },
+          {
+            question_type: 'reorder',
+            content: 'Sắp xếp câu không có media',
+            sentence: 'Hello world today',
+            split_mode: 'word',
+            correct_tokens: ['Hello', 'world', 'today'],
+          },
+        ],
+      }
+    )
+
+    assert.ok(savedInput)
+    const captured = savedInput as SaveCourseExerciseInput
+    assert.equal(captured.questions[0]?.question_type, 'reorder')
+    if (captured.questions[0]?.question_type === 'reorder') {
+      assert.equal(
+        captured.questions[0].image_url,
+        'https://res.cloudinary.com/demo/image/upload/v1/reading.png'
+      )
+      assert.equal(
+        captured.questions[0].audio_url,
+        'https://res.cloudinary.com/demo/video/upload/v1/reading.mp3'
+      )
+    }
+
+    const studentDetail = await service.getExerciseDetail(EXERCISE_ID, {
+      id: STUDENT_ID,
+      role: 'STUDENT',
+    })
+    const q1 = studentDetail.questions[0]
+    const q2 = studentDetail.questions[1]
+    assert.equal(q1?.question_type, 'reorder')
+    if (q1?.question_type === 'reorder') {
+      assert.equal(q1.image_url, 'https://res.cloudinary.com/demo/image/upload/v1/reading.png')
+      assert.equal(q1.audio_url, 'https://res.cloudinary.com/demo/video/upload/v1/reading.mp3')
+    }
+    assert.equal(q2?.question_type, 'reorder')
+    if (q2?.question_type === 'reorder') {
+      assert.equal(q2.image_url, undefined)
+      assert.equal(q2.audio_url, undefined)
+    }
+  })
 })

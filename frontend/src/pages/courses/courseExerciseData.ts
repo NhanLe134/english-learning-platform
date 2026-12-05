@@ -75,6 +75,8 @@ export interface WordToken {
 export interface WordOrderQuestion extends BaseExerciseQuestion {
   type: 'word_order'
   tokens: WordToken[]
+  imageUrl?: string
+  audioUrl?: string
 }
 
 export type CourseExerciseQuestion =
@@ -264,6 +266,8 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
       prompt: q.content || 'Sắp xếp các từ/cụm từ sau thành câu tiếng Anh hoàn chỉnh:',
       points: Number(q.points) || 10,
       tokens,
+      imageUrl: q.image_url,
+      audioUrl: q.audio_url,
       hint: 'Gợi ý: Xác định chủ ngữ, động từ chính và trật tự từ chuẩn trong câu tiếng Anh.',
     }
   }

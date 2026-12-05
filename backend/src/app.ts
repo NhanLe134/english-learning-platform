@@ -16,6 +16,7 @@ import { dailyWordRouter } from './modules/daily-word/daily-word.routes.js'
 import { teacherRouter } from './modules/teachers/teacher.routes.js'
 import { lessonsRouter } from './modules/lessons/lessons.routes.js'
 import { exercisesRouter } from './modules/exercises/exercises.routes.js'
+import { uploadsRouter } from './modules/uploads/uploads.routes.js'
 import { openApiDocument } from './openapi.js'
 
 export const app = express()
@@ -76,6 +77,7 @@ app.use('/api/payment', paymentsRouter)
 app.use('/api/workshops', workshopsRouter)
 app.use('/api/daily-word', dailyWordRouter)
 app.use('/api/teachers', teacherRouter)
+app.use('/api/uploads', uploadsRouter)
 
 app.get('/docs/openapi.json', (_request, response) => {
   response.status(200).json(openApiDocument)
