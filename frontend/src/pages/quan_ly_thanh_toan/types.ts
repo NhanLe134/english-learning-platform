@@ -131,6 +131,7 @@ export interface ApiResponse<T = unknown> {
 export const initialFilterState: PaymentFilterState = {
   search: '',
   status: 'ALL',
+  productType: 'ALL',
   enrollment: 'ALL',
   courseId: undefined,
   dateFrom: '',
