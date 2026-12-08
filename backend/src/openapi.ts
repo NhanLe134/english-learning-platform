@@ -1147,6 +1147,90 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/uploads/image': {
+      post: {
+        tags: ['Uploads'],
+        summary: 'Upload a single image to Cloudinary',
+        description: 'ADMIN or TEACHER only. Accepts multipart/form-data with field "file" (JPG, PNG, WebP, GIF, max 7MB) and optional "folder".',
+        operationId: 'uploadSingleImage',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['file'],
+                properties: {
+                  file: { type: 'string', format: 'binary' },
+                  folder: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          ...adminResponses,
+          '201': jsonResponse('Uploaded image metadata', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/uploads/images': {
+      post: {
+        tags: ['Uploads'],
+        summary: 'Upload multiple images to Cloudinary',
+        description: 'ADMIN or TEACHER only. Accepts multipart/form-data with field "files" (up to 10 images, max 7MB each) and optional "folder".',
+        operationId: 'uploadMultipleImages',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['files'],
+                properties: {
+                  files: { type: 'array', items: { type: 'string', format: 'binary' } },
+                  folder: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          ...adminResponses,
+          '201': jsonResponse('Uploaded images metadata', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/uploads/audio': {
+      post: {
+        tags: ['Uploads'],
+        summary: 'Upload a single audio file to Cloudinary',
+        description: 'ADMIN or TEACHER only. Accepts multipart/form-data with field "file" (audio/*, max 10MB) and optional "folder".',
+        operationId: 'uploadSingleAudio',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['file'],
+                properties: {
+                  file: { type: 'string', format: 'binary' },
+                  folder: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          ...adminResponses,
+          '201': jsonResponse('Uploaded audio metadata', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {

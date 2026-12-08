@@ -11,9 +11,6 @@ import {
   ArrowLeft,
   Check,
   LoaderCircle,
-  FileText,
-  FileAudio,
-  Download,
   AlertTriangle,
   RotateCcw,
 } from 'lucide-react'
@@ -195,7 +192,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
   const [isControlsVisible, setIsControlsVisible] = useState(true)
   const [videoCurrentTime, setVideoCurrentTime] = useState(0)
   const [videoDuration, setVideoDuration] = useState(0)
-  const [videoWatchedPercent, setVideoWatchedPercent] = useState(0)
+  const [, setVideoWatchedPercent] = useState(0)
   const [maxSeekableTime, setMaxSeekableTime] = useState(0)
   const [playerError, setPlayerError] = useState<string | null>(null)
   const [playerRetryKey, setPlayerRetryKey] = useState(0)
@@ -215,10 +212,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
 
   // Tab & discussion state
   const [activeTab, setActiveTab] = useState<'objectives' | 'attachments' | 'discussion'>('objectives')
-  const [commentText, setCommentText] = useState('')
-  const [comments, setComments] = useState<
-    Array<{ id: string; author: string; role: string; content: string; time: string }>
-  >([])
 
   // Toast notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -2221,21 +2214,6 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
 
     showToast('Đã bắt đầu học lại bài học. Tiến độ bài học đã đặt lại về 0%.')
   }, [currentLessonItem, videoDuration, clearPendingPlaybackCache, handleUpdateProgress, showToast])
-
-  const handleAddComment = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!commentText.trim()) return
-    const newComment = {
-      id: `c-${Date.now()}`,
-      author: user?.fullName || 'Học viên',
-      role: 'Học viên',
-      content: commentText.trim(),
-      time: 'Vừa xong',
-    }
-    setComments((prev) => [...prev, newComment])
-    setCommentText('')
-    showToast('Đã gửi câu hỏi thảo luận tới giảng viên!')
-  }
 
   const actualTotalLessons = lessonsList.length > 0 ? lessonsList.length : course?.totalLessons || 0
   const completedLessonsCount = lessonsList.filter((l) => l.status === 'completed').length

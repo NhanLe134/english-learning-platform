@@ -102,7 +102,11 @@ function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
         !p.rightAudioUrl?.trim()
     )
   }
-  return !question.sentence.trim()
+  return (
+    !question.sentence.trim() &&
+    !question.imageUrl?.trim() &&
+    !question.audioUrl?.trim()
+  )
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -191,6 +195,8 @@ export function TaoBaiTapPage() {
               sentence,
               splitMode: q.split_mode,
               shuffledTokens: shuffleTokens(tokens),
+              imageUrl: q.image_url,
+              audioUrl: q.audio_url,
             })
           }
         }
@@ -384,6 +390,8 @@ export function TaoBaiTapPage() {
         sentence: q.sentence.trim(),
         split_mode: q.splitMode,
         correct_tokens: tokens,
+        ...(q.imageUrl?.trim() ? { image_url: q.imageUrl.trim() } : {}),
+        ...(q.audioUrl?.trim() ? { audio_url: q.audioUrl.trim() } : {}),
       }
     })
 

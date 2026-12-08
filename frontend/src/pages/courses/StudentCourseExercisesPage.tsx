@@ -394,6 +394,26 @@ const WordOrderQuestionBody: React.FC<{
 
   return (
     <div className="ex-word-order-wrapper">
+      {(question.imageUrl || question.audioUrl) && (
+        <div className="mb-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          {question.imageUrl && (
+            <img
+              src={question.imageUrl}
+              alt="Hình minh họa câu hỏi"
+              className="max-h-56 w-auto max-w-full rounded-lg border border-slate-200 object-contain"
+              loading="lazy"
+            />
+          )}
+          {question.audioUrl && (
+            <audio
+              controls
+              preload="metadata"
+              src={question.audioUrl}
+              className="h-9 w-full max-w-md"
+            />
+          )}
+        </div>
+      )}
       {/* Answer tray */}
       <div
         className={`ex-sentence-tray ${draggedTokenId ? 'is-drop-ready' : ''}`}

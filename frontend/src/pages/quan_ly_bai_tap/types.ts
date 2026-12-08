@@ -66,6 +66,8 @@ export interface ReorderQuestion {
   correct_tokens?: string[]
   /** Student view */
   tokens?: Array<{ id: string; text: string }>
+  image_url?: string
+  audio_url?: string
 }
 
 export type ExerciseQuestion =
@@ -136,6 +138,8 @@ export interface ReorderQuestionInput {
   sentence: string
   split_mode: ReorderSplitMode
   correct_tokens: string[]
+  image_url?: string
+  audio_url?: string
 }
 
 export type ExerciseQuestionInput =

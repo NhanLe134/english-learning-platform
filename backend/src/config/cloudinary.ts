@@ -26,12 +26,14 @@ export function getCloudinary() {
     )
   }
 
-  return cloudinary.config({
+  cloudinary.config({
     cloud_name: cloudName,
     api_key: apiKey,
     api_secret: apiSecret,
     secure: true,
   })
+
+  return cloudinary
 }
 
 export async function uploadImageBufferToCloudinary(

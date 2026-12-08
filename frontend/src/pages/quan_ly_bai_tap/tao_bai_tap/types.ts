@@ -55,6 +55,8 @@ export interface SentenceOrderQuestionDraft {
   sentence: string
   splitMode: SentenceSplitMode
   shuffledTokens: string[]
+  imageUrl?: string
+  audioUrl?: string
 }
 
 export type ExerciseQuestionDraft =

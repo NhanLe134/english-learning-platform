@@ -178,6 +178,8 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
       points: question.points,
       split_mode: question.split_mode,
       tokens: deterministicShuffle(tokensWithId, `${question.id}-reorder`),
+      ...(question.image_url ? { image_url: question.image_url } : {}),
+      ...(question.audio_url ? { audio_url: question.audio_url } : {}),
     }
   })
 
@@ -450,6 +452,17 @@ export class ExercisesService {
         )
       }
 
+      const imageUrl = normalizeMediaUrl(
+        item.image_url,
+        'image',
+        `Câu hỏi ${index + 1} (hình ảnh)`
+      )
+      const audioUrl = normalizeMediaUrl(
+        item.audio_url,
+        'audio',
+        `Câu hỏi ${index + 1} (âm thanh)`
+      )
+
       return {
         question_type: 'reorder',
         content,
@@ -457,6 +470,8 @@ export class ExercisesService {
         sentence: sentence || rawTokens.join(' '),
         split_mode: splitMode,
         correct_tokens: rawTokens,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
       }
     }
 

@@ -78,6 +78,8 @@ interface DraftReorderQuestion {
   sentence: string
   split_mode: ReorderSplitMode
   shuffled_tokens: string[]
+  image_url?: string
+  audio_url?: string
 }
 
 type DraftQuestion =
@@ -190,6 +192,8 @@ function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] 
         sentence,
         split_mode: q.split_mode,
         shuffled_tokens: shuffleTokens(tokens),
+        image_url: q.image_url,
+        audio_url: q.audio_url,
       }
     }
     const blanks = (q.blanks && q.blanks.length > 0 ? q.blanks : [{ accepted_answers: [] }]).map(
@@ -498,6 +502,8 @@ export function ExerciseEditorDrawer({
           sentence: q.sentence.trim(),
           split_mode: q.split_mode,
           correct_tokens: tokens,
+          ...(q.image_url?.trim() ? { image_url: q.image_url.trim() } : {}),
+          ...(q.audio_url?.trim() ? { audio_url: q.audio_url.trim() } : {}),
         })
       }
     }
@@ -850,6 +856,8 @@ export function ExerciseEditorDrawer({
                         sentence: question.sentence,
                         splitMode: question.split_mode,
                         shuffledTokens: question.shuffled_tokens,
+                        imageUrl: question.image_url,
+                        audioUrl: question.audio_url,
                       }}
                       onChange={(updated) =>
                         updateQuestion(question.localId, (q) =>
@@ -859,6 +867,8 @@ export function ExerciseEditorDrawer({
                                 sentence: updated.sentence,
                                 split_mode: updated.splitMode,
                                 shuffled_tokens: updated.shuffledTokens,
+                                image_url: updated.imageUrl,
+                                audio_url: updated.audioUrl,
                               }
                             : q
                         )

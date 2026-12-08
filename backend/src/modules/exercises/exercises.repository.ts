@@ -262,6 +262,15 @@ export class ExercisesRepository {
         ? payload.correct_tokens.map((t) => String(t).trim()).filter(Boolean)
         : sentence.trim().split(/\s+/).filter(Boolean)
 
+      const imageUrl =
+        typeof payload.image_url === 'string' && payload.image_url.trim()
+          ? payload.image_url.trim()
+          : undefined
+      const audioUrl =
+        typeof payload.audio_url === 'string' && payload.audio_url.trim()
+          ? payload.audio_url.trim()
+          : undefined
+
       return {
         id: row.id,
         sort_order: sortOrder,
@@ -271,6 +280,8 @@ export class ExercisesRepository {
         sentence,
         split_mode: splitMode,
         correct_tokens: correctTokens,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
       }
     }
 
@@ -314,6 +325,8 @@ export class ExercisesRepository {
       sentence: question.sentence,
       split_mode: question.split_mode,
       correct_tokens: question.correct_tokens,
+      ...(question.image_url ? { image_url: question.image_url } : {}),
+      ...(question.audio_url ? { audio_url: question.audio_url } : {}),
     }
   }
 
