@@ -158,4 +158,58 @@ export const exerciseApi = {
     if (!res.data) throw new Error('Không nhận được kết quả chấm điểm.')
     return res.data
   },
+
+  async uploadImage(
+    file: File,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<{ url: string; public_id: string }> {
+    const res = await authenticatedRequest<{ url: string; public_id: string }>(
+      '/upload-image',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      },
+      accessToken,
+      refreshAccessToken
+    )
+    if (!res.data?.url) throw new Error('Máy chủ không trả về đường dẫn hình ảnh.')
+    return res.data
+  },
+
+  async getAudioPreviewUrl(
+    audioUrl: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<string> {
+    const res = await authenticatedRequest<{ token: string; expires_in_seconds: number }>(
+      '/audio-preview-token',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audio_url: audioUrl }),
+      },
+      accessToken,
+      refreshAccessToken
+    )
+    if (!res.data?.token) throw new Error('Không tạo được token nghe thử âm thanh.')
+    return `${API_BASE_URL}/exercises/audio-preview?token=${encodeURIComponent(res.data.token)}`
+  },
+
+  async getQuestionAudioStreamUrl(
+    exerciseId: string,
+    questionId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<string> {
+    const res = await authenticatedRequest<{ token: string; expires_in_seconds: number }>(
+      `/${encodeURIComponent(exerciseId)}/questions/${encodeURIComponent(questionId)}/audio-stream-token`,
+      { method: 'POST' },
+      accessToken,
+      refreshAccessToken
+    )
+    if (!res.data?.token) throw new Error('Không tạo được token phát âm thanh.')
+    return `${API_BASE_URL}/exercises/${encodeURIComponent(exerciseId)}/questions/${encodeURIComponent(questionId)}/audio-stream?token=${encodeURIComponent(res.data.token)}`
+  },
 }

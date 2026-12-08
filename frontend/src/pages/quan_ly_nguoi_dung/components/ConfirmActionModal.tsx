@@ -29,13 +29,13 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
         return {
           icon: <Lock size={22} className="confirm-icon-lock" />,
           iconBgClass: 'confirm-icon-wrapper-warning',
-          title: 'Xác nhận Khóa tài khoản',
+          title: 'Đóng tài khoản',
           actionBtnClass: 'btn-confirm-warning',
-          actionBtnText: 'Khóa tài khoản',
+          actionBtnText: 'Đóng tài khoản',
           description: (
             <>
-              Bạn có chắc chắn muốn <strong>khóa tài khoản</strong> của người dùng{' '}
-              <strong className="text-highlight">{user.full_name}</strong> (<code>{user.email}</code>)? Người dùng này sẽ bị tạm ngưng toàn bộ quyền đăng nhập vào hệ thống EngMaster.
+              Bạn có chắc chắn muốn <strong>đóng tài khoản</strong> của người dùng{' '}
+              <strong className="text-highlight">{user.full_name}</strong> (<code>{user.email}</code>)? Người dùng sẽ không thể đăng nhập vào Your English Voice cho tới khi được mở lại.
             </>
           ),
         }
@@ -43,12 +43,12 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
         return {
           icon: <Unlock size={22} className="confirm-icon-unlock" />,
           iconBgClass: 'confirm-icon-wrapper-success',
-          title: 'Xác nhận Mở khóa tài khoản',
+          title: 'Mở tài khoản',
           actionBtnClass: 'btn-confirm-success',
-          actionBtnText: user.status === 'pending' ? 'Gửi lại liên kết' : 'Mở khóa ngay',
+          actionBtnText: 'Mở tài khoản',
           description: (
             <>
-              Bạn có chắc chắn muốn <strong>{user.status === 'pending' ? 'gửi lại liên kết kích hoạt' : 'mở khóa'}</strong> cho tài khoản của{' '}
+              Bạn có chắc chắn muốn <strong>mở lại</strong> tài khoản của{' '}
               <strong className="text-highlight">{user.full_name}</strong> (<code>{user.email}</code>)? Người dùng sẽ có thể đăng nhập và sử dụng hệ thống bình thường.
             </>
           ),

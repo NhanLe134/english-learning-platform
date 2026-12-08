@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, LoaderCircle, RotateCcw, Send, X, XCircle } from 'lucide-react'
+import { QuestionAudioPlayer } from './QuestionAudioPlayer'
 import type {
   CourseExerciseDetail,
   ExerciseSubmissionAnswer,
@@ -244,6 +245,22 @@ export function ExercisePreviewQuizModal({
 
                 {question.question_type === 'multiple_choice' ? (
                   <div className="space-y-2">
+                    {question.image_url && (
+                      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
+                        <img
+                          src={question.image_url}
+                          alt={`Hình minh họa câu ${idx + 1}`}
+                          className="max-h-64 w-full rounded-lg object-contain"
+                        />
+                      </div>
+                    )}
+                    {question.audio_url && (
+                      <QuestionAudioPlayer
+                        exerciseId={exercise.id}
+                        questionId={question.id}
+                        audioUrl={question.audio_url}
+                      />
+                    )}
                     <p className="text-[11px] font-medium text-ink-500">
                       {question.allow_multiple ? 'Chọn nhiều đáp án đúng' : 'Chọn 1 đáp án đúng'}
                     </p>

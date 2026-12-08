@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { env } from '../../config/env.js'
 import { PaymentWebhookError } from './payments.errors.js'
 import { paymentService } from './payments.service.js'
+import { workshopService } from '../workshops/workshop.service.js'
+import { WorkshopRequestError } from '../workshops/workshop.errors.js'
 import { subscribeToOrderStatus } from './order-status-realtime.service.js'
 import { authorize } from '../../middlewares/authorize.js'
 import type { SePayWebhookEvent } from './payments.types.js'
@@ -158,6 +160,19 @@ export class PaymentController {
         transferAmount: body.transferAmount ?? 0,
         referenceCode: typeof body.referenceCode === 'string' ? body.referenceCode : undefined,
       }
+      // Workshop registrations use "WS..." transfer codes; course orders use "DH...".
+      if (workshopService.isWorkshopTransfer(event)) {
+        const workshopResult = await workshopService.handleBankTransfer({
+          ...event,
+          transferAmount: Number(event.transferAmount),
+        })
+        response.status(200).json({
+          success: true,
+          message: 'Bank transfer notification processed.',
+          data: workshopResult,
+        })
+        return
+      }
       const result = await paymentService.handleSePayBankWebhook(event)
       response.status(200).json({
         success: true,
@@ -167,7 +182,9 @@ export class PaymentController {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Webhook processing failed'
       console.error('[SePayBankWebhook] Error:', message)
-      const statusCode = error instanceof PaymentWebhookError ? error.statusCode : 500
+      const statusCode = error instanceof PaymentWebhookError || error instanceof WorkshopRequestError
+        ? error.statusCode
+        : 500
       response.status(statusCode).json({ success: false, message })
     }
   }

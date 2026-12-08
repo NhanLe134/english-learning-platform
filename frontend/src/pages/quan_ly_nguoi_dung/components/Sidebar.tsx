@@ -1,5 +1,5 @@
 import React, { useContext } from 'react'
-import { Users, BookOpen, GraduationCap, BarChart3, Layers, CreditCard, CalendarDays } from 'lucide-react'
+import { Users, BookOpen, GraduationCap, BarChart3, Layers, CreditCard, CalendarDays, Presentation } from 'lucide-react'
 import { AuthContext, getRoleHomePath } from '../../auth/auth-context'
 
 interface SidebarProps {
@@ -56,6 +56,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       // Chưa có trang — chưa gắn href
     },
     {
+      id: 'workshop',
+      label: 'Quản lý workshop',
+      icon: Presentation,
+      badgeDot: false,
+      href: '/admin/workshops',
+    },
+    {
       id: 'thanh_toan',
       label: 'Quản lý thanh toán',
       icon: CreditCard,
@@ -71,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="brand-logo-icon">
           <Layers size={22} className="logo-svg-icon" />
         </div>
-        <span className="brand-title">EngMaster</span>
+        <span className="brand-title">Your English Voice</span>
       </a>
 
       {/* Navigation section */}

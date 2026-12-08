@@ -31,6 +31,8 @@ export interface MultipleChoiceOption {
 
 export interface MultipleChoiceQuestion extends BaseExerciseQuestion {
   type: 'multiple_choice'
+  imageUrl?: string
+  audioUrl?: string
   multiSelect: boolean
   options: MultipleChoiceOption[]
 }
@@ -178,6 +180,8 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
       type: 'multiple_choice',
       prompt: q.content,
       points: Number(q.points) || 10,
+      ...(q.image_url ? { imageUrl: q.image_url } : {}),
+      ...(q.audio_url ? { audioUrl: q.audio_url } : {}),
       multiSelect: Boolean(q.allow_multiple),
       options: (q.options ?? []).map((text, idx) => ({
         id: String(idx),

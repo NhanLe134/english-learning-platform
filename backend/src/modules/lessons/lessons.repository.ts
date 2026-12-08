@@ -324,87 +324,17 @@ export class LessonsRepository {
       .eq('id', lessonId)
   }
 
-  async nextTopicSortOrder(courseId: string): Promise<number> {
+  /** Số thứ tự kế tiếp trong khóa học (không chia chủ đề) */
+  async nextLessonSortOrder(courseId: string): Promise<number> {
     const { data } = await this.getClient()
-      .from('topics')
+      .from('lessons')
       .select('sort_order')
       .eq('course_id', courseId)
+      .is('topic_id', null)
       .order('sort_order', { ascending: false })
       .limit(1)
     const max = data?.[0]?.sort_order
     return typeof max === 'number' ? max + 1 : 1
-  }
-
-  /** Số thứ tự kế tiếp trong một chủ đề (topicId null = nhóm không chia chủ đề của khóa) */
-  async nextLessonSortOrder(courseId: string, topicId: string | null): Promise<number> {
-    let query = this.getClient()
-      .from('lessons')
-      .select('sort_order')
-      .eq('course_id', courseId)
-    query = topicId === null ? query.is('topic_id', null) : query.eq('topic_id', topicId)
-    const { data } = await query.order('sort_order', { ascending: false }).limit(1)
-    const max = data?.[0]?.sort_order
-    return typeof max === 'number' ? max + 1 : 1
-  }
-
-  // Tìm chủ đề theo tên trong khóa (dùng cho chủ đề mặc định "Bài giảng")
-  async findTopicByTitle(courseId: string, title: string): Promise<LessonTopic | null> {
-    const { data, error } = await this.getClient()
-      .from('topics')
-      .select('id, course_id, title, description, sort_order')
-      .eq('course_id', courseId)
-      .eq('title', title)
-      .order('sort_order', { ascending: true })
-      .limit(1)
-      .maybeSingle()
-
-    if (error || !data) return null
-    return {
-      id: data.id,
-      course_id: data.course_id,
-      title: data.title,
-      description: data.description,
-      sort_order: data.sort_order,
-      lessons: [],
-    }
-  }
-
-  async findTopicById(topicId: string): Promise<LessonTopic | null> {
-    const { data, error } = await this.getClient()
-      .from('topics')
-      .select('id, course_id, title, description, sort_order')
-      .eq('id', topicId)
-      .maybeSingle()
-
-    if (error || !data) return null
-    return {
-      id: data.id,
-      course_id: data.course_id,
-      title: data.title,
-      description: data.description,
-      sort_order: data.sort_order,
-      lessons: [],
-    }
-  }
-
-  async insertTopic(payload: {
-    course_id: string
-    title: string
-    description: string | null
-    sort_order: number
-  }): Promise<LessonTopic> {
-    const { data, error } = await this.getClient()
-      .from('topics')
-      .insert(payload)
-      .select('id, course_id, title, description, sort_order')
-      .single()
-
-    if (error || !data) {
-      throw new Error(`Unable to create topic: ${error?.message || 'no row returned'}`, {
-        cause: error,
-      })
-    }
-    return { ...data, lessons: [] }
   }
 
   async insertLesson(payload: {
@@ -754,7 +684,6 @@ export class LessonsRepository {
   async updateLesson(
     lessonId: string,
     payload: Partial<{
-      topic_id: string | null
       title: string
       description: string | null
       video_url: string

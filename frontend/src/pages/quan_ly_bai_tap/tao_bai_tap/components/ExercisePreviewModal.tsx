@@ -99,6 +99,20 @@ export function ExercisePreviewModal({
 
               {question.type === 'multiple_choice' ? (
                 <div className="space-y-2">
+                  {question.imageUrl && (
+                    <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+                      <img
+                        src={question.imageUrl}
+                        alt={`Hình minh họa câu ${idx + 1}`}
+                        className="max-h-56 w-full rounded-lg object-contain"
+                      />
+                    </div>
+                  )}
+                  {question.audioUrl && (
+                    <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-800">
+                      Âm thanh đính kèm: {question.audioUrl}
+                    </p>
+                  )}
                   {question.options.map((opt, optIdx) => {
                     const letter = String.fromCharCode(65 + optIdx)
                     const isCorrect = question.correctIndices.includes(optIdx)

@@ -130,17 +130,9 @@ export function buildEmbedUrl(url: string | null | undefined): string | null {
   return extractGoogleDriveEmbedUrl(url)
 }
 
-export interface CreatedTopic {
-  id: string
-  course_id: string
-  title: string
-  description: string | null
-  sort_order: number
-}
-
 export interface CreatedLesson {
   id: string
-  topic_id: string
+  topic_id: string | null
   title: string
   description: string | null
   video_url: string
@@ -337,29 +329,8 @@ export const lessonApi = {
     )
   },
 
-  /** Tạo chủ đề mới trong khóa học */
-  async createTopic(
-    courseId: string,
-    title: string,
-    accessToken: string | null,
-    refreshAccessToken: () => Promise<string>
-  ): Promise<CreatedTopic> {
-    return authenticatedRequest<CreatedTopic>(
-      `/courses/${encodeURIComponent(courseId)}/topics`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title }),
-      },
-      accessToken,
-      refreshAccessToken
-    )
-  },
-
-  /** Tạo bài giảng mới trong một chủ đề */
   /**
-   * Tạo bài giảng KHÔNG chia chủ đề — backend tự gắn vào chủ đề mặc định
-   * "Bài giảng" của khóa (tự tạo nếu khóa chưa có)
+   * Tạo bài giảng KHÔNG chia chủ đề — gắn thẳng vào khóa học (topic_id null)
    */
   async createLessonInCourse(
     input: {
@@ -373,8 +344,8 @@ export const lessonApi = {
     },
     accessToken: string | null,
     refreshAccessToken: () => Promise<string>
-  ): Promise<{ topic: CreatedTopic; lesson: CreatedLesson; quiz_saved?: boolean }> {
-    return authenticatedRequest<{ topic: CreatedTopic; lesson: CreatedLesson; quiz_saved?: boolean }>(
+  ): Promise<{ lesson: CreatedLesson; quiz_saved?: boolean }> {
+    return authenticatedRequest<{ lesson: CreatedLesson; quiz_saved?: boolean }>(
       `/courses/${encodeURIComponent(input.courseId)}/lessons`,
       {
         method: 'POST',
@@ -392,42 +363,12 @@ export const lessonApi = {
     )
   },
 
-  async createLesson(
-    input: {
-      topicId: string
-      title: string
-      description: string | null
-      videoUrl: string
-      status: 'draft' | 'published'
-    },
-    accessToken: string | null,
-    refreshAccessToken: () => Promise<string>
-  ): Promise<{ topic: CreatedTopic; lesson: CreatedLesson }> {
-    return authenticatedRequest<{ topic: CreatedTopic; lesson: CreatedLesson }>(
-      `/topics/${encodeURIComponent(input.topicId)}/lessons`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: input.title,
-          description: input.description,
-          video_url: input.videoUrl,
-          status: input.status,
-        }),
-      },
-      accessToken,
-      refreshAccessToken
-    )
-  },
-
   /**
-   * Cập nhật bài giảng — mọi trường, kể cả chuyển chủ đề (topicId mới)
-   * và đổi thứ tự hiển thị (sortOrder tính riêng theo topic).
+   * Cập nhật bài giảng (tiêu đề, mô tả, video, trạng thái, thứ tự hiển thị).
    */
   async updateLesson(
     input: {
       lessonId: string
-      topicId?: string
       title: string
       description: string | null
       videoUrl: string
@@ -436,8 +377,8 @@ export const lessonApi = {
     },
     accessToken: string | null,
     refreshAccessToken: () => Promise<string>
-  ): Promise<CreatedLesson> {
-    return authenticatedRequest<CreatedLesson>(
+  ): Promise<{ lesson: CreatedLesson }> {
+    return authenticatedRequest<{ lesson: CreatedLesson }>(
       `/lessons/${encodeURIComponent(input.lessonId)}`,
       {
         method: 'PATCH',
@@ -448,7 +389,6 @@ export const lessonApi = {
           video_url: input.videoUrl,
           status: input.status,
           sort_order: input.sortOrder,
-          topic_id: input.topicId,
         }),
       },
       accessToken,

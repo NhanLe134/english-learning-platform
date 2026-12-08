@@ -70,12 +70,12 @@ export class UsersService {
         await resend.emails.send({
           from: env.emailFrom,
           to: createdProfile.email,
-          subject: 'Tài khoản EngMaster của bạn đã được khởi tạo',
+          subject: 'Tài khoản Your English Voice của bạn đã được khởi tạo',
           html: `
             <div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;">
-              <h2 style="color: #F60005;">Chào mừng đến với EngMaster!</h2>
+              <h2 style="color: #F60005;">Chào mừng đến với Your English Voice!</h2>
               <p>Xin chào <strong>${createdProfile.full_name}</strong>,</p>
-              <p>Bạn đã được cấp quyền truy cập vào hệ thống EngMaster với vai trò <strong>${
+              <p>Bạn đã được cấp quyền truy cập vào hệ thống Your English Voice với vai trò <strong>${
                 createdProfile.role === 'ADMIN' ? 'Quản trị viên' : 'Giáo viên'
               }</strong>.</p>
               <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 16px 0;">

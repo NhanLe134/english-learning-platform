@@ -58,22 +58,6 @@ export interface LessonTopic {
   lessons: LessonItem[]
 }
 
-export interface CreateTopicPayload {
-  course_id: string
-  title: string
-  description: string | null
-  sort_order: number
-}
-
-export interface CreateLessonPayload {
-  topic_id: string
-  title: string
-  description: string | null
-  video_url: string
-  status: LessonStatus
-  sort_order: number
-}
-
 export interface AuthenticatedUser {
   id: string
   role: 'STUDENT' | 'TEACHER' | 'ADMIN'

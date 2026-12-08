@@ -25,10 +25,18 @@ export interface CreateUserDto {
   avatar_url?: string
 }
 
+export type UserStatusGroup = 'open' | 'closed'
+
+export const USER_STATUS_GROUPS: Record<UserStatusGroup, UserStatus[]> = {
+  open: ['active', 'pending'],
+  closed: ['locked', 'deactivated'],
+}
+
 export interface UserQueryParams {
   search?: string
   role?: 'ALL' | UserRole
-  status?: 'ALL' | UserStatus
+  /** open = active + pending (can be used), closed = locked + deactivated */
+  status?: 'ALL' | UserStatus | UserStatusGroup
   page?: number
   limit?: number
   sortBy?: 'created_at' | 'full_name' | 'email'

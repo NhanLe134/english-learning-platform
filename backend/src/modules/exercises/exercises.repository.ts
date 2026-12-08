@@ -159,6 +159,14 @@ export class ExercisesRepository {
         typeof payload.allow_multiple === 'boolean'
           ? payload.allow_multiple
           : correctIndices.length > 1
+      const imageUrl =
+        typeof payload.image_url === 'string' && payload.image_url.trim()
+          ? payload.image_url.trim()
+          : undefined
+      const audioUrl =
+        typeof payload.audio_url === 'string' && payload.audio_url.trim()
+          ? payload.audio_url.trim()
+          : undefined
 
       return {
         id: row.id,
@@ -166,6 +174,8 @@ export class ExercisesRepository {
         question_type: 'multiple_choice',
         content: row.content,
         points,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
         options,
         allow_multiple: allowMultiple,
         correct_indices: correctIndices,
@@ -273,6 +283,8 @@ export class ExercisesRepository {
         options: question.options,
         correct_indices: question.correct_indices,
         allow_multiple: Boolean(question.allow_multiple),
+        ...(question.image_url ? { image_url: question.image_url } : {}),
+        ...(question.audio_url ? { audio_url: question.audio_url } : {}),
       }
     }
 

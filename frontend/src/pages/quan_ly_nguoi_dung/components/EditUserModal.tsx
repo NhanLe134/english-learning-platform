@@ -15,10 +15,10 @@ const ROLE_ICONS: Record<UserRole, typeof User> = {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  active: 'Đang hoạt động',
-  locked: 'Đang tạm khóa',
-  pending: 'Chờ kích hoạt',
-  deactivated: 'Đã vô hiệu hóa',
+  active: 'Mở',
+  pending: 'Mở',
+  locked: 'Đóng',
+  deactivated: 'Đóng',
 }
 
 export interface EditUserPayload {

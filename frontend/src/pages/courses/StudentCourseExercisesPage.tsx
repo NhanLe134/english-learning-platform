@@ -26,6 +26,7 @@ import type { StudentProfile } from './student-courses-data'
 import { courseCatalogApi } from './services/courseCatalogApi'
 import { lessonApi } from '../them_bai_giang/services/lessonApi'
 import { exerciseApi } from '../quan_ly_bai_tap/services/exerciseApi'
+import { QuestionAudioPlayer } from '../quan_ly_bai_tap/components/QuestionAudioPlayer'
 import {
   buildApiSubmissionAnswers,
   clearExerciseDraft,
@@ -1202,6 +1203,24 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                               {/* BODY BY QUESTION TYPE */}
                               {question.type === 'multiple_choice' && (
                                 <div className="ex-mc-body">
+                                  {question.imageUrl && (
+                                    <div className="mb-3 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white p-2">
+                                      <img
+                                        src={question.imageUrl}
+                                        alt={`Hình minh họa câu hỏi`}
+                                        className="max-h-72 w-full rounded-lg object-contain"
+                                      />
+                                    </div>
+                                  )}
+                                  {question.audioUrl && activeExercise && (
+                                    <div className="mb-3">
+                                      <QuestionAudioPlayer
+                                        exerciseId={activeExercise.id}
+                                        questionId={question.id}
+                                        audioUrl={question.audioUrl}
+                                      />
+                                    </div>
+                                  )}
                                   <p className="ex-mc-mode-hint">
                                     {question.multiSelect
                                       ? 'Có thể chọn nhiều đáp án đúng.'

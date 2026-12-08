@@ -406,7 +406,7 @@ export class AuthService {
       await this.sendVerificationEmail({
         from: env.emailFrom,
         to: issue.email,
-        subject: 'Mã xác minh đăng ký EngMaster',
+        subject: 'Mã xác minh đăng ký Your English Voice',
         html: renderRegistrationVerificationEmail(issue.fullName, otp),
       })
     } catch (deliveryError) {

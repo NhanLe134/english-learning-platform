@@ -137,8 +137,10 @@ export const userApi = {
       query = query.eq('role', filters.role)
     }
 
-    if (filters.status && filters.status !== 'ALL') {
-      query = query.eq('status', filters.status)
+    if (filters.status === 'open') {
+      query = query.in('status', ['active', 'pending'])
+    } else if (filters.status === 'closed') {
+      query = query.in('status', ['locked', 'deactivated'])
     }
 
     query = query.order('created_at', { ascending: false }).range(offset, offset + limit - 1)

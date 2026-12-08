@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Plus, CheckCircle2, AlertCircle, Database, RefreshCw, AlertTriangle } from 'lucide-react'
+import { Plus, CheckCircle2, AlertCircle, Database, Download, RefreshCw } from 'lucide-react'
+import { btnPrimary, btnSecondary } from '../quan_ly_workshop/ui'
 import { Sidebar } from './components/Sidebar'
 import { TopHeader } from './components/TopHeader'
 import { UserFilterBar } from './components/UserFilterBar'
@@ -147,14 +148,14 @@ export const QuanLyNguoiDungPage: React.FC = () => {
           async () => (await refreshSession()).accessToken,
           user.role
         )
-        showToast('success', `Đã khóa tài khoản của ${user.full_name} (${user.email})`)
+        showToast('success', `Đã đóng tài khoản của ${user.full_name} (${user.email})`)
       } else if (type === 'unlock') {
         if (user.role === 'TEACHER' && user.status === 'pending') {
           await userApi.resendTeacherActivation(user.id, accessToken, async () => (await refreshSession()).accessToken)
           showToast('success', `Đã gửi lại liên kết kích hoạt đến ${user.email}`)
         } else {
           await userApi.updateStatus(user.id, 'active', accessToken, async () => (await refreshSession()).accessToken, user.role)
-          showToast('success', `Đã mở khóa tài khoản của ${user.full_name} (${user.email})`)
+          showToast('success', `Đã mở tài khoản của ${user.full_name} (${user.email})`)
         }
       } else if (type === 'delete') {
         if (user.role === 'TEACHER') {
@@ -264,77 +265,55 @@ export const QuanLyNguoiDungPage: React.FC = () => {
         <TopHeader />
 
         {/* Page Content */}
-        <main className="user-management-content">
-          {/* User-management API error banner */}
-          {supabaseError && (
-            <div className="supabase-status-banner">
-              <div className="supabase-banner-left">
-                <AlertTriangle size={20} className="warning-note-icon" />
-                <div>
-                  <strong>Không tải được danh sách người dùng:</strong> {supabaseError}
-                </div>
-              </div>
-              <div className="supabase-banner-actions">
-                <button
-                  type="button"
-                  className="btn-banner-action"
-                  onClick={loadUsers}
-                  disabled={loading}
-                >
-                  <RefreshCw size={13} style={{ display: 'inline', marginRight: '4px' }} />
-                  Thử lại
-                </button>
-                <button
-                  type="button"
-                  className="btn-banner-action"
-                  onClick={handleSeedData}
-                  disabled={isSeeding}
-                >
-                  <Database size={13} style={{ display: 'inline', marginRight: '4px' }} />
-                  {isSeeding ? 'Đang seed...' : 'Seed dữ liệu'}
-                </button>
-              </div>
+        <main className="min-h-screen bg-white px-8 py-8">
+          {/* Title + main actions */}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-ink-900">Quản lý người dùng</h1>
+              <p className="mt-1 text-xs text-ink-500">
+                {pagination.total.toLocaleString('vi-VN')} tài khoản · học viên, giáo viên và quản trị viên
+              </p>
             </div>
-          )}
-
-          {/* Page Title & Top Actions Row */}
-          <div className="page-title-row">
-            <h1 className="page-main-title">Quản Lý Người Dùng</h1>
-            <div className="page-top-actions">
-              {/* Button: + Thêm Giáo viên / Admin (Primary Red #F60005) */}
-              <button
-                type="button"
-                className="btn-primary-red"
-                onClick={() => setIsCreateModalOpen(true)}
-              >
-                <Plus size={18} />
-                <span>Thêm Giáo viên / Admin</span>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => void loadUsers()} disabled={loading} className={btnSecondary}>
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                Tải lại
+              </button>
+              <button type="button" onClick={() => void handleExportCsv()} disabled={exporting} className={btnSecondary}>
+                <Download size={14} />
+                {exporting ? 'Đang xuất…' : 'Xuất CSV'}
+              </button>
+              <button type="button" onClick={() => setIsCreateModalOpen(true)} className={btnPrimary}>
+                <Plus size={14} />
+                Thêm giáo viên / Admin
               </button>
             </div>
           </div>
 
-          {/* Search & Filter Bar */}
-          <UserFilterBar
-            filters={filters}
-            totalUsers={pagination.total}
-            onFilterChange={handleFilterChange}
-          />
+          <UserFilterBar filters={filters} onFilterChange={handleFilterChange} />
 
-          {/* User Data Table with THAO TÁC column */}
-          <UserTable
-            users={users}
-            loading={loading}
-            onActionClick={handleOpenActionModal}
-            onEditClick={setEditingTeacher}
-          />
+          {/* API error */}
+          {supabaseError && (
+            <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              <span className="flex items-center gap-2">
+                <AlertCircle size={15} className="shrink-0" />
+                <span><strong>Không tải được danh sách người dùng:</strong> {supabaseError}</span>
+              </span>
+              <span className="flex items-center gap-3">
+                <button type="button" onClick={() => void loadUsers()} disabled={loading} className="font-semibold underline">
+                  Thử lại
+                </button>
+                <button type="button" onClick={() => void handleSeedData()} disabled={isSeeding} className="inline-flex items-center gap-1 font-semibold underline">
+                  <Database size={12} />
+                  {isSeeding ? 'Đang seed…' : 'Seed dữ liệu'}
+                </button>
+              </span>
+            </div>
+          )}
 
-          {/* Table Footer: Count, Export CSV, and Pagination */}
-          <UserPagination
-            pagination={pagination}
-            onPageChange={handlePageChange}
-            onExportCsv={handleExportCsv}
-            exporting={exporting}
-          />
+          <UserTable users={users} loading={loading} onActionClick={handleOpenActionModal} onEditClick={setEditingTeacher} />
+
+          <UserPagination pagination={pagination} onPageChange={handlePageChange} />
         </main>
       </div>
 

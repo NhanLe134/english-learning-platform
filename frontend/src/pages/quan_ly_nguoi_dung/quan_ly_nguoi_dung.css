@@ -26,6 +26,21 @@
 
 /* Base Page Layout */
 .user-management-page-container {
+  /*
+   * Admin brand colour is #F60005. Tailwind `brand-*` utilities (buttons, tabs,
+   * focus rings… in the admin screens) read these variables, so re-pointing them
+   * here makes every admin page use the same red as the sidebar and modals.
+   * The public site keeps its own brand palette from index.css.
+   */
+  --color-brand-50: #FFF1F2;
+  --color-brand-100: #FFE4E6;
+  --color-brand-200: #FECDD3;
+  --color-brand-500: #F60005;
+  --color-brand-600: #F60005;
+  --color-brand-700: #D60004;
+  --color-brand-800: #B00003;
+  --color-brand-900: #8A0003;
+
   display: flex;
   min-height: 100vh;
   background-color: #FFFFFF;
@@ -69,7 +84,9 @@
 }
 
 .brand-title {
-  font-size: 1.25rem;
+  font-size: 1rem;
+  line-height: 1.25;
+  white-space: nowrap;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: #0F172A;
@@ -1210,6 +1227,10 @@
   border-radius: 16px;
   width: 100%;
   max-width: 580px;
+  /* Never taller than the screen: header stays, the form body scrolls. */
+  max-height: calc(100dvh - 40px);
+  display: flex;
+  flex-direction: column;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   overflow: hidden;
   animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -1226,6 +1247,7 @@
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1280,7 +1302,20 @@
 }
 
 .modal-form {
-  padding: 24px 28px 28px;
+  padding: 24px 28px 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Action buttons stay visible at the bottom while the form scrolls. */
+.modal-form > .modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #FFFFFF;
+  padding-bottom: 20px;
 }
 
 .modal-alert-error {

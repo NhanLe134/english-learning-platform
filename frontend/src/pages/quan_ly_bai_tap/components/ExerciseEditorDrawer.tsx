@@ -21,6 +21,7 @@ import type {
 } from '../types'
 import { MatchingQuestionForm } from '../tao_bai_tap/components/MatchingQuestionForm'
 import { SentenceOrderQuestionForm } from '../tao_bai_tap/components/SentenceOrderQuestionForm'
+import { MultipleChoiceMediaEditor } from './MultipleChoiceMediaEditor'
 import {
   createLocalId,
   shuffleTokens,
@@ -40,6 +41,8 @@ interface DraftMultipleChoiceQuestion {
   question_type: 'multiple_choice'
   content: string
   points: string
+  imageUrl?: string
+  audioUrl?: string
   allow_multiple: boolean
   options: string[]
   correct_indices: number[]
@@ -142,6 +145,8 @@ function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] 
         question_type: 'multiple_choice',
         content: q.content,
         points: String(q.points ?? 1),
+        imageUrl: q.image_url,
+        audioUrl: q.audio_url,
         allow_multiple: q.allow_multiple,
         options: q.options.length >= 2 ? [...q.options] : ['', ''],
         correct_indices: q.correct_indices ? [...q.correct_indices] : [0],
@@ -410,6 +415,8 @@ export function ExerciseEditorDrawer({
           question_type: 'multiple_choice',
           content,
           points,
+          ...(q.imageUrl?.trim() ? { image_url: q.imageUrl.trim() } : {}),
+          ...(q.audioUrl?.trim() ? { audio_url: q.audioUrl.trim() } : {}),
           allow_multiple: q.allow_multiple,
           options: cleanOptions,
           correct_indices: [...new Set(q.correct_indices)].sort((a, b) => a - b),
@@ -859,6 +866,21 @@ export function ExerciseEditorDrawer({
                     />
                   ) : question.question_type === 'multiple_choice' ? (
                     <div className="space-y-3">
+                      <MultipleChoiceMediaEditor
+                        imageUrl={question.imageUrl}
+                        audioUrl={question.audioUrl}
+                        onChangeImageUrl={(nextUrl) =>
+                          updateQuestion(question.localId, (q) =>
+                            q.question_type === 'multiple_choice' ? { ...q, imageUrl: nextUrl } : q
+                          )
+                        }
+                        onChangeAudioUrl={(nextUrl) =>
+                          updateQuestion(question.localId, (q) =>
+                            q.question_type === 'multiple_choice' ? { ...q, audioUrl: nextUrl } : q
+                          )
+                        }
+                      />
+
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-ink-900">
                           Các lựa chọn ({question.options.length}) &amp; Đáp án đúng

@@ -1,111 +1,61 @@
 import React from 'react'
-import { Download, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PaginationInfo } from '../types'
 
 interface UserPaginationProps {
   pagination: PaginationInfo
   onPageChange: (newPage: number) => void
-  onExportCsv: () => void
-  exporting?: boolean
 }
 
-export const UserPagination: React.FC<UserPaginationProps> = ({
-  pagination,
-  onPageChange,
-  onExportCsv,
-  exporting,
-}) => {
+function pageItems(page: number, totalPages: number): Array<number | 'gap'> {
+  if (totalPages <= 5) return Array.from({ length: totalPages }, (_, i) => i + 1)
+  if (page <= 3) return [1, 2, 3, 4, 'gap', totalPages]
+  if (page >= totalPages - 2) return [1, 'gap', totalPages - 3, totalPages - 2, totalPages - 1, totalPages]
+  return [1, 'gap', page - 1, page, page + 1, 'gap', totalPages]
+}
+
+const navBtn =
+  'inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-ink-900 disabled:pointer-events-none disabled:opacity-40 cursor-pointer'
+
+export const UserPagination: React.FC<UserPaginationProps> = ({ pagination, onPageChange }) => {
   const { page, limit, total, totalPages } = pagination
-
-  const startRecord = total === 0 ? 0 : (page - 1) * limit + 1
-  const endRecord = Math.min(page * limit, total)
-
-  // Generate pagination numbers with ellipsis (e.g., 1, 2, 3, ..., 128)
-  const renderPageNumbers = () => {
-    const pages: (number | string)[] = []
-
-    if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i++) {
-        pages.push(i)
-      }
-    } else {
-      if (page <= 3) {
-        pages.push(1, 2, 3, '...', totalPages)
-      } else if (page >= totalPages - 2) {
-        pages.push(1, '...', totalPages - 2, totalPages - 1, totalPages)
-      } else {
-        pages.push(1, '...', page, '...', totalPages)
-      }
-    }
-
-    return pages.map((p, idx) => {
-      if (p === '...') {
-        return (
-          <span key={`ellipsis-${idx}`} className="pagination-ellipsis">
-            ...
-          </span>
-        )
-      }
-
-      const pageNum = Number(p)
-      const isActive = pageNum === page
-
-      return (
-        <button
-          key={`page-${pageNum}`}
-          type="button"
-          onClick={() => onPageChange(pageNum)}
-          className={`pagination-num-btn ${isActive ? 'active' : ''}`}
-        >
-          {pageNum}
-        </button>
-      )
-    })
-  }
+  const start = total === 0 ? 0 : (page - 1) * limit + 1
+  const end = Math.min(page * limit, total)
 
   return (
-    <div className="table-footer-bar">
-      {/* Left: summary info and Export button */}
-      <div className="footer-left-group">
-        <span className="footer-count-text">
-          Hiển thị <strong>{startRecord} - {endRecord}</strong> trên tổng số{' '}
-          <strong>{total.toLocaleString()}</strong> người dùng
-        </span>
-        <button
-          type="button"
-          onClick={onExportCsv}
-          disabled={exporting}
-          className="export-csv-btn"
-        >
-          <Download size={15} className="export-icon" />
-          <span>{exporting ? 'Đang xuất file...' : 'Xuất Excel / CSV'}</span>
-        </button>
-      </div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <span className="text-xs text-ink-500">
+        Hiển thị <strong className="font-semibold text-ink-900">{start}–{end}</strong> trên{' '}
+        <strong className="font-semibold text-ink-900">{total.toLocaleString('vi-VN')}</strong> người dùng
+      </span>
 
-      {/* Right: pagination buttons */}
-      <div className="footer-right-pagination">
-        <button
-          type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
-          className="pagination-nav-btn prev-btn"
-        >
-          <ChevronLeft size={16} />
-          <span>Trước</span>
-        </button>
-
-        <div className="pagination-numbers-list">{renderPageNumbers()}</div>
-
-        <button
-          type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
-          className="pagination-nav-btn next-btn"
-        >
-          <span>Kế tiếp</span>
-          <ChevronRight size={16} />
-        </button>
-      </div>
+      {totalPages > 1 && (
+        <nav className="flex items-center gap-1" aria-label="Phân trang">
+          <button type="button" className={navBtn} onClick={() => onPageChange(page - 1)} disabled={page <= 1} aria-label="Trang trước">
+            <ChevronLeft size={16} />
+          </button>
+          {pageItems(page, totalPages).map((item, index) =>
+            item === 'gap' ? (
+              <span key={`gap-${index}`} className="px-1 text-xs text-ink-400">…</span>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                onClick={() => onPageChange(item)}
+                aria-current={item === page ? 'page' : undefined}
+                className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  item === page ? 'bg-ink-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-ink-900'
+                }`}
+              >
+                {item}
+              </button>
+            ),
+          )}
+          <button type="button" className={navBtn} onClick={() => onPageChange(page + 1)} disabled={page >= totalPages} aria-label="Trang sau">
+            <ChevronRight size={16} />
+          </button>
+        </nav>
+      )}
     </div>
   )
 }

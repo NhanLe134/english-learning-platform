@@ -34,28 +34,14 @@ lessonsRouter.get(
   (req, res, next) => lessonsController.getLesson(req, res, next)
 )
 
-// Tạo chủ đề mới trong khóa học
-lessonsRouter.post(
-  '/courses/:courseId/topics',
-  authorize('ADMIN', 'TEACHER'),
-  (req, res, next) => lessonsController.createTopic(req, res, next)
-)
-
-// Tạo bài giảng KHÔNG chia chủ đề — tự gắn vào chủ đề mặc định "Bài giảng"
+// Tạo bài giảng KHÔNG chia chủ đề — gắn thẳng vào khóa học (topic_id null)
 lessonsRouter.post(
   '/courses/:courseId/lessons',
   authorize('ADMIN', 'TEACHER'),
   (req, res, next) => lessonsController.createLessonInCourse(req, res, next)
 )
 
-// Tạo bài giảng mới trong một chủ đề
-lessonsRouter.post(
-  '/topics/:topicId/lessons',
-  authorize('ADMIN', 'TEACHER'),
-  (req, res, next) => lessonsController.createLesson(req, res, next)
-)
-
-// Cập nhật bài giảng — mọi trường, kể cả chuyển chủ đề và đổi thứ tự
+// Cập nhật bài giảng (tiêu đề, mô tả, video_url, trạng thái, thứ tự hiển thị)
 lessonsRouter.patch(
   '/lessons/:lessonId',
   authorize('ADMIN', 'TEACHER'),

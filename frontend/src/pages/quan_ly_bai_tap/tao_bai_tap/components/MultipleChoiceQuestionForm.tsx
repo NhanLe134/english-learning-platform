@@ -1,4 +1,5 @@
 import { Check, Plus, Trash2 } from 'lucide-react'
+import { MultipleChoiceMediaEditor } from '../../components/MultipleChoiceMediaEditor'
 import type { MultipleChoiceQuestionDraft } from '../types'
 
 interface MultipleChoiceQuestionFormProps {
@@ -70,6 +71,13 @@ export function MultipleChoiceQuestionForm({
 
   return (
     <div className="space-y-4">
+      <MultipleChoiceMediaEditor
+        imageUrl={question.imageUrl}
+        audioUrl={question.audioUrl}
+        onChangeImageUrl={(nextUrl) => onChange({ ...question, imageUrl: nextUrl })}
+        onChangeAudioUrl={(nextUrl) => onChange({ ...question, audioUrl: nextUrl })}
+      />
+
       {/* Mode toggle: Single vs Multiple correct answers */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div

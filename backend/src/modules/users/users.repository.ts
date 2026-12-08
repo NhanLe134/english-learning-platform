@@ -3,7 +3,7 @@ import { getDatabasePool } from '../../config/database.js'
 import { createSupabaseClient, createSupabasePublicClient } from '../../config/supabase.js'
 import { env } from '../../config/env.js'
 import { logRegistrationFailure } from '../auth/registration-diagnostics.js'
-import type { PaginatedResult, UserProfile, UserQueryParams, UserRole, UserStatus } from './users.types.js'
+import { USER_STATUS_GROUPS, type PaginatedResult, type UserProfile, type UserQueryParams, type UserRole, type UserStatus } from './users.types.js'
 
 const USER_COLUMNS =
   'id,email,full_name,nickname,phone_number,role,avatar_url,status,is_verified,created_at,updated_at'
@@ -71,7 +71,9 @@ export class UsersRepository {
       query = query.eq('role', params.role)
     }
 
-    if (params.status && params.status !== 'ALL') {
+    if (params.status === 'open' || params.status === 'closed') {
+      query = query.in('status', USER_STATUS_GROUPS[params.status])
+    } else if (params.status && params.status !== 'ALL') {
       query = query.eq('status', params.status)
     }
 

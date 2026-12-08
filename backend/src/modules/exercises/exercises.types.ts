@@ -13,6 +13,8 @@ export interface MultipleChoiceQuestionData {
   question_type: 'multiple_choice'
   content: string
   points: number
+  image_url?: string
+  audio_url?: string
   options: string[]
   allow_multiple: boolean
   correct_indices: number[]
@@ -75,6 +77,8 @@ export interface MultipleChoiceQuestionStudentView {
   question_type: 'multiple_choice'
   content: string
   points: number
+  image_url?: string
+  audio_url?: string
   options: string[]
   allow_multiple: boolean
 }
@@ -143,6 +147,8 @@ export interface MultipleChoiceQuestionInput {
   question_type: 'multiple_choice'
   content: string
   points?: number
+  image_url?: string
+  audio_url?: string
   allow_multiple?: boolean
   options: string[]
   correct_indices: number[]

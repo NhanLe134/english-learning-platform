@@ -1,6 +1,18 @@
 export type UserRole = 'STUDENT' | 'TEACHER' | 'ADMIN'
 export type UserStatus = 'active' | 'locked' | 'pending' | 'deactivated'
 
+/**
+ * The admin only works with two states.
+ * open   = active, or pending (a student who has not bought a course yet; the backend
+ *          still blocks their login until the first payment)
+ * closed = locked, or deactivated (a removed teacher)
+ */
+export type UserStatusFilter = 'ALL' | 'open' | 'closed'
+
+export function isUserOpen(status: UserStatus): boolean {
+  return status === 'active' || status === 'pending'
+}
+
 export interface UserProfile {
   id: string
   email: string
@@ -29,7 +41,7 @@ export interface CreateUserInput {
 export interface UserFilterState {
   search: string
   role: 'ALL' | UserRole
-  status: 'ALL' | UserStatus
+  status: UserStatusFilter
   page: number
   limit: number
 }

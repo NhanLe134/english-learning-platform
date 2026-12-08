@@ -80,18 +80,7 @@ export class LessonsController {
     }
   }
 
-  async createTopic(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const user = getAuthUser(res)
-      const courseId = String(req.params.courseId || '')
-      const topic = await lessonsService.createTopic(courseId, user, req.body)
-      res.status(201).json({ success: true, data: topic })
-    } catch (error) {
-      handleError(error, res, next)
-    }
-  }
-
-  // Tạo bài giảng KHÔNG chia chủ đề — tự gắn vào chủ đề mặc định của khóa
+  // Tạo bài giảng KHÔNG chia chủ đề — gắn thẳng vào khóa học
   async createLessonInCourse(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = getAuthUser(res)
@@ -106,18 +95,7 @@ export class LessonsController {
     }
   }
 
-  async createLesson(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const user = getAuthUser(res)
-      const topicId = String(req.params.topicId || '')
-      const result = await lessonsService.createLesson(topicId, user, req.body)
-      res.status(201).json({ success: true, data: { topic: result.topic, lesson: result.lesson } })
-    } catch (error) {
-      handleError(error, res, next)
-    }
-  }
-
-  // Cập nhật bài giảng — mọi trường, kể cả chuyển chủ đề và đổi thứ tự
+  // Cập nhật bài giảng (tiêu đề, mô tả, video_url, trạng thái, thứ tự)
   async updateLesson(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = getAuthUser(res)

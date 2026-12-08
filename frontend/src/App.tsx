@@ -23,6 +23,8 @@ import { CheckoutPage } from './pages/checkout/CheckoutPage'
 import { CheckoutSuccessPage } from './pages/checkout/CheckoutSuccessPage'
 import { WorkshopsPage } from './pages/workshops/WorkshopsPage'
 import { StudentWorkshopPage } from './pages/workshops/StudentWorkshopPage'
+import { WorkshopRefundPage } from './pages/workshops/WorkshopRefundPage'
+import { QuanLyWorkshopPage } from './pages/quan_ly_workshop'
 import { DailyWordPage } from './pages/daily-word/DailyWordPage'
 // Popup Daily Word KHÔNG render toàn cục nữa — chỉ trong StudentCoursesPage (/my-courses)
 import { ContactPage } from './pages/contact/ContactPage'
@@ -227,6 +229,9 @@ function AppRoutes() {
     case '/admin/payments':
       page = <QuanLyThanhToanPage />
       break
+    case '/admin/workshops':
+      page = <QuanLyWorkshopPage />
+      break
     case '/admin/courses':
       page = <CourseManagementPage />
       break
@@ -275,6 +280,10 @@ function AppRoutes() {
     case '/workshops':
     case '/workshop':
       page = user?.role === 'STUDENT' ? <StudentWorkshopPage /> : <WorkshopsPage />
+      break
+    case '/workshops/refund':
+      // Link riêng gửi qua email để khách nhập tài khoản nhận hoàn tiền
+      page = <WorkshopRefundPage search={location.search} />
       break
     case '/contact':
     case '/lien-he':

@@ -5,7 +5,29 @@ import { exercisesController } from './exercises.controller.js'
 
 export const exercisesRouter = Router()
 
+// Stream âm thanh Google Drive qua backend proxy (xác thực bằng signed stream token ngắn hạn)
+exercisesRouter.get('/audio-preview', (req, res, next) =>
+  exercisesController.streamAudioPreview(req, res, next)
+)
+exercisesRouter.get('/:exerciseId/questions/:questionId/audio-stream', (req, res, next) =>
+  exercisesController.streamQuestionAudio(req, res, next)
+)
+
 exercisesRouter.use(authenticate)
+
+// Upload hình ảnh câu hỏi lên Cloudinary
+exercisesRouter.post(
+  '/upload-image',
+  authorize('ADMIN', 'TEACHER'),
+  (req, res, next) => exercisesController.uploadImage(req, res, next)
+)
+
+// Cấp signed token ngắn hạn để nghe thử link âm thanh Google Drive khi soạn câu hỏi
+exercisesRouter.post(
+  '/audio-preview-token',
+  authorize('ADMIN', 'TEACHER'),
+  (req, res, next) => exercisesController.createAudioPreviewToken(req, res, next)
+)
 
 // Danh sách bài tập cấp khóa học (lesson_id IS NULL)
 exercisesRouter.get(
@@ -19,6 +41,13 @@ exercisesRouter.post(
   '/courses/:courseId',
   authorize('ADMIN', 'TEACHER'),
   (req, res, next) => exercisesController.createForCourse(req, res, next)
+)
+
+// Cấp signed token ngắn hạn để phát âm thanh Google Drive của câu hỏi đã lưu
+exercisesRouter.post(
+  '/:exerciseId/questions/:questionId/audio-stream-token',
+  authorize('ADMIN', 'TEACHER', 'STUDENT'),
+  (req, res, next) => exercisesController.createQuestionAudioStreamToken(req, res, next)
 )
 
 // Chi tiết 1 bài tập + danh sách câu hỏi

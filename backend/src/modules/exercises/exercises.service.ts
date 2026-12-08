@@ -1,3 +1,7 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { uploadImageBufferToCloudinary } from '../../config/cloudinary.js'
+import { env } from '../../config/env.js'
+import { extractGoogleDriveFileId } from '../lessons/lessons.service.js'
 import { ExerciseRequestError } from './exercises.errors.js'
 import { ExercisesRepository, UUID_PATTERN } from './exercises.repository.js'
 import type {
@@ -20,6 +24,23 @@ const OPTION_MAX_LENGTH = 500
 const ACCEPTED_ANSWER_MAX_LENGTH = 200
 const MAX_TIME_LIMIT_MINUTES = 600
 const DEFAULT_EXERCISE_MAX_SCORE = 10
+const AUDIO_STREAM_TOKEN_TTL_SECONDS = 15 * 60
+const MAX_UPLOAD_IMAGE_BYTES = 8 * 1024 * 1024
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
+
+interface ExerciseAudioStreamTokenPayload {
+  scope: 'preview' | 'question'
+  driveFileId: string
+  userId: string
+  exerciseId?: string
+  questionId?: string
+  exp: number
+}
 
 function normalizeMediaUrl(
   raw: unknown,
@@ -102,6 +123,8 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         question_type: 'multiple_choice',
         content: question.content,
         points: question.points,
+        ...(question.image_url ? { image_url: question.image_url } : {}),
+        ...(question.audio_url ? { audio_url: question.audio_url } : {}),
         options: question.options,
         allow_multiple: question.allow_multiple,
       }
@@ -272,10 +295,23 @@ export class ExercisesService {
         )
       }
 
+      const imageUrl = normalizeMediaUrl(
+        item.image_url,
+        'image',
+        `Câu hỏi ${index + 1} (hình ảnh)`
+      )
+      const audioUrl = normalizeMediaUrl(
+        item.audio_url,
+        'audio',
+        `Câu hỏi ${index + 1} (âm thanh)`
+      )
+
       return {
         question_type: 'multiple_choice',
         content,
         points,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
         allow_multiple: allowMultiple,
         options,
         correct_indices: correctIndices,
@@ -780,6 +816,193 @@ export class ExercisesService {
       passed,
       attempt_saved: attemptSaved,
       results,
+    }
+  }
+
+  async uploadExerciseImage(
+    buffer: Buffer,
+    mimeType: string
+  ): Promise<{ url: string; public_id: string }> {
+    const normalizedType = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(normalizedType)) {
+      throw new ExerciseRequestError(
+        'Chỉ hỗ trợ tải lên hình ảnh định dạng JPG, PNG, WEBP hoặc GIF.',
+        400
+      )
+    }
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      throw new ExerciseRequestError('Vui lòng chọn tệp hình ảnh hợp lệ.', 400)
+    }
+    if (buffer.length > MAX_UPLOAD_IMAGE_BYTES) {
+      throw new ExerciseRequestError('Dung lượng hình ảnh tối đa 8MB.', 400)
+    }
+
+    try {
+      return await uploadImageBufferToCloudinary(buffer, 'english-learning/exercises')
+    } catch (error) {
+      throw new ExerciseRequestError(
+        error instanceof Error ? error.message : 'Không thể tải hình ảnh lên Cloudinary.',
+        502
+      )
+    }
+  }
+
+  private signAudioStreamToken(payload: ExerciseAudioStreamTokenPayload): string {
+    if (!env.authJwtSecret || Buffer.byteLength(env.authJwtSecret, 'utf8') < 32) {
+      throw new ExerciseRequestError('Audio stream signing is not configured.', 503)
+    }
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
+    const signature = createHmac('sha256', env.authJwtSecret)
+      .update(`exercise-audio-stream:${encoded}`)
+      .digest('base64url')
+    return `${encoded}.${signature}`
+  }
+
+  private verifyAudioStreamToken(token: string): ExerciseAudioStreamTokenPayload {
+    if (!env.authJwtSecret || Buffer.byteLength(env.authJwtSecret, 'utf8') < 32) {
+      throw new ExerciseRequestError('Audio stream signing is not configured.', 503)
+    }
+    const trimmed = token.trim()
+    const parts = trimmed.split('.')
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      throw new ExerciseRequestError('Token phát âm thanh không hợp lệ.', 401)
+    }
+    const [encoded, providedSig] = parts
+    const expectedSig = createHmac('sha256', env.authJwtSecret)
+      .update(`exercise-audio-stream:${encoded}`)
+      .digest('base64url')
+
+    const providedBuf = Buffer.from(providedSig, 'utf8')
+    const expectedBuf = Buffer.from(expectedSig, 'utf8')
+    if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+      throw new ExerciseRequestError('Token phát âm thanh không hợp lệ hoặc đã hết hạn.', 401)
+    }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
+    } catch {
+      throw new ExerciseRequestError('Token phát âm thanh không hợp lệ.', 401)
+    }
+
+    if (!parsed || typeof parsed !== 'object') {
+      throw new ExerciseRequestError('Token phát âm thanh không hợp lệ.', 401)
+    }
+
+    const payload = parsed as Partial<ExerciseAudioStreamTokenPayload>
+    const nowSeconds = Math.floor(Date.now() / 1000)
+    if (
+      (payload.scope !== 'preview' && payload.scope !== 'question') ||
+      typeof payload.driveFileId !== 'string' ||
+      !payload.driveFileId ||
+      typeof payload.userId !== 'string' ||
+      !payload.userId ||
+      typeof payload.exp !== 'number' ||
+      !Number.isFinite(payload.exp) ||
+      payload.exp <= nowSeconds
+    ) {
+      throw new ExerciseRequestError('Token phát âm thanh không hợp lệ hoặc đã hết hạn.', 401)
+    }
+
+    return payload as ExerciseAudioStreamTokenPayload
+  }
+
+  private buildDriveDownloadUrl(driveFileId: string): string {
+    return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveFileId)}&export=download&confirm=t`
+  }
+
+  createAudioPreviewToken(
+    audioUrl: string,
+    user: AuthenticatedExerciseUser
+  ): { token: string; expiresInSeconds: number } {
+    if (user.role === 'STUDENT') {
+      throw new ExerciseRequestError('Không có quyền xem trước âm thanh.', 403)
+    }
+    const driveFileId = extractGoogleDriveFileId(audioUrl)
+    if (!driveFileId) {
+      throw new ExerciseRequestError(
+        'Liên kết Google Drive không hợp lệ. Vui lòng dán link chia sẻ file Google Drive.',
+        400
+      )
+    }
+    const exp = Math.floor(Date.now() / 1000) + AUDIO_STREAM_TOKEN_TTL_SECONDS
+    const token = this.signAudioStreamToken({
+      scope: 'preview',
+      driveFileId,
+      userId: user.id,
+      exp,
+    })
+    return { token, expiresInSeconds: AUDIO_STREAM_TOKEN_TTL_SECONDS }
+  }
+
+  resolveAudioPreviewStream(token: string): { driveFileId: string; downloadUrl: string } {
+    const verified = this.verifyAudioStreamToken(token)
+    if (verified.scope !== 'preview') {
+      throw new ExerciseRequestError('Token xem trước âm thanh không hợp lệ.', 401)
+    }
+    return {
+      driveFileId: verified.driveFileId,
+      downloadUrl: this.buildDriveDownloadUrl(verified.driveFileId),
+    }
+  }
+
+  async createQuestionAudioStreamToken(
+    exerciseId: string,
+    questionId: string,
+    user: AuthenticatedExerciseUser
+  ): Promise<{ token: string; expiresInSeconds: number }> {
+    const validExerciseId = this.assertUuid(exerciseId, 'Mã bài tập')
+    const validQuestionId = this.assertUuid(questionId, 'Mã câu hỏi')
+    const detail = await this.repo.findById(validExerciseId)
+    if (!detail) {
+      throw new ExerciseRequestError('Không tìm thấy bài tập.', 404)
+    }
+
+    await this.assertCourseAccess(detail.course_id, user)
+    if (user.role === 'STUDENT' && detail.status !== 'published') {
+      throw new ExerciseRequestError('Bài tập này chưa được công khai.', 403)
+    }
+
+    const question = detail.questions.find((q) => q.id === validQuestionId)
+    if (!question || question.question_type !== 'multiple_choice' || !question.audio_url) {
+      throw new ExerciseRequestError('Câu hỏi này chưa có tệp âm thanh.', 404)
+    }
+
+    const driveFileId = extractGoogleDriveFileId(question.audio_url)
+    if (!driveFileId) {
+      throw new ExerciseRequestError('Câu hỏi này không sử dụng liên kết Google Drive.', 400)
+    }
+
+    const exp = Math.floor(Date.now() / 1000) + AUDIO_STREAM_TOKEN_TTL_SECONDS
+    const token = this.signAudioStreamToken({
+      scope: 'question',
+      driveFileId,
+      userId: user.id,
+      exerciseId: validExerciseId,
+      questionId: validQuestionId,
+      exp,
+    })
+    return { token, expiresInSeconds: AUDIO_STREAM_TOKEN_TTL_SECONDS }
+  }
+
+  resolveQuestionAudioStream(
+    exerciseId: string,
+    questionId: string,
+    token: string
+  ): { driveFileId: string; downloadUrl: string } {
+    const validExerciseId = this.assertUuid(exerciseId, 'Mã bài tập')
+    const validQuestionId = this.assertUuid(questionId, 'Mã câu hỏi')
+    const verified = this.verifyAudioStreamToken(token)
+    if (
+      verified.scope !== 'question' ||
+      verified.exerciseId !== validExerciseId ||
+      verified.questionId !== validQuestionId
+    ) {
+      throw new ExerciseRequestError('Token phát âm thanh không hợp lệ.', 401)
+    }
+    return {
+      driveFileId: verified.driveFileId,
+      downloadUrl: this.buildDriveDownloadUrl(verified.driveFileId),
     }
   }
 }

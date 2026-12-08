@@ -13,7 +13,7 @@ export class UsersController {
         search: req.query.search ? String(req.query.search) : undefined,
         role: req.query.role ? (String(req.query.role).toUpperCase() as 'ALL' | UserRole) : 'ALL',
         status: req.query.status && String(req.query.status).toLowerCase() !== 'all'
-          ? String(req.query.status).toLowerCase() as UserStatus
+          ? String(req.query.status).toLowerCase() as UserQueryParams['status']
           : 'ALL',
         page: req.query.page ? parseInt(String(req.query.page), 10) : 1,
         limit: req.query.limit ? parseInt(String(req.query.limit), 10) : 10,
@@ -181,7 +181,7 @@ export class UsersController {
         search: req.query.search ? String(req.query.search) : undefined,
         role: req.query.role ? (String(req.query.role).toUpperCase() as 'ALL' | UserRole) : 'ALL',
         status: req.query.status && String(req.query.status).toLowerCase() !== 'all'
-          ? String(req.query.status).toLowerCase() as UserStatus
+          ? String(req.query.status).toLowerCase() as UserQueryParams['status']
           : 'ALL',
       }
 

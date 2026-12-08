@@ -49,9 +49,8 @@ function buildEmbedUrl(url: string): string | null {
 
 /**
  * Drawer xem/chỉnh sửa bài giảng từ trang Quản lý bài giảng:
- * - Xem trước: video nhúng (YouTube/Drive), mô tả, trạng thái, thông tin chủ đề
- * - Chỉnh sửa: sửa mọi trường — tiêu đề, chủ đề (chuyển chương), mô tả, URL video,
- *   trạng thái và thứ tự hiển thị (thứ tự tính riêng theo từng chủ đề)
+ * - Xem trước: video nhúng (YouTube/Drive), mô tả, trạng thái, quiz trắc nghiệm
+ * - Chỉnh sửa: sửa tiêu đề, mô tả, URL video, trạng thái, thứ tự hiển thị và quiz
  */
 export function LessonPreviewDrawer({
   topicTitle,
@@ -244,7 +243,7 @@ export function LessonPreviewDrawer({
                 {editing ? 'Chỉnh sửa bài giảng' : lesson.title}
               </h2>
               <p className="mt-0.5 truncate text-xs text-ink-500">
-                {editing ? 'Sửa mọi trường — thứ tự hiển thị tính riêng theo nhóm không chủ đề' : topicTitle}
+                {editing ? 'Chỉnh sửa thông tin bài giảng, video, trạng thái và thứ tự hiển thị' : topicTitle}
               </p>
             </div>
           </div>

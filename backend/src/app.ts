@@ -50,6 +50,14 @@ app.use(cors({
   },
   credentials: true,
 }))
+app.use('/api/exercises/upload-image', express.raw({
+  type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  limit: '8mb',
+}))
+app.use('/api/workshops/admin/upload-image', express.raw({
+  type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  limit: '8mb',
+}))
 app.use('/api/exercises', express.json({ limit: '5mb' }))
 app.use(express.json({
   limit: '16kb',

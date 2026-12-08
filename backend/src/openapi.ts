@@ -1,4 +1,5 @@
 import { env } from './config/env.js'
+import { workshopOpenApiPaths, workshopOpenApiSchemas } from './modules/workshops/workshop.openapi.js'
 
 const jsonResponse = (description: string, schema = { $ref: '#/components/schemas/ApiResponse' }) => ({
   description,
@@ -45,6 +46,8 @@ const tags = [
   { name: 'Payments', description: 'Course payment orders, public status lookup, SSE updates, and SePay webhooks.' },
   { name: 'Payment Management', description: 'ADMIN-only payment order management, reconciliation, and audit.' },
   { name: 'Lessons', description: 'Curriculum topics, lessons, and learning material endpoints.' },
+  { name: 'Workshops', description: 'Public workshop listing, student/guest registration (OTP for guests), payment status, and refund bank-info form.' },
+  { name: 'Workshop Management', description: 'ADMIN-only workshop CRUD, registration toggle, cancellation, attendees, and manual refunds.' },
   { name: 'Exercises', description: 'Course-level exercises (multiple choice, fill-in-the-blank, matching with text/image/audio, and sentence reorder) graded on a fixed 10-point scale.' },
 ]
 
@@ -67,6 +70,7 @@ export const openApiDocument = {
   servers: [{ url: new URL(env.apiOrigin).origin, description: 'Configured API origin' }],
   tags,
   paths: {
+    ...workshopOpenApiPaths,
     '/api/courses': {
       get: {
         tags: ['Courses'],
@@ -555,6 +559,73 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/exercises/upload-image': {
+      post: {
+        tags: ['Exercises'],
+        summary: 'Upload question image to Cloudinary',
+        operationId: 'uploadExerciseImage',
+        security: adminSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'image/png': { schema: { type: 'string', format: 'binary' } },
+            'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+            'image/webp': { schema: { type: 'string', format: 'binary' } },
+            'image/gif': { schema: { type: 'string', format: 'binary' } },
+          },
+        },
+        responses: {
+          '201': jsonResponse('Uploaded Cloudinary image URL'),
+          '400': jsonResponse('Invalid image format or size', { $ref: '#/components/schemas/ErrorResponse' }),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/exercises/audio-preview-token': {
+      post: {
+        tags: ['Exercises'],
+        summary: 'Issue signed stream token for previewing a Google Drive audio URL',
+        operationId: 'createExerciseAudioPreviewToken',
+        security: adminSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['audio_url'],
+                properties: { audio_url: { type: 'string' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': jsonResponse('Signed audio preview token'),
+          '400': jsonResponse('Invalid Google Drive URL', { $ref: '#/components/schemas/ErrorResponse' }),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/exercises/{exerciseId}/questions/{questionId}/audio-stream-token': {
+      post: {
+        tags: ['Exercises'],
+        summary: 'Issue signed stream token for a saved question Google Drive audio URL',
+        operationId: 'createQuestionAudioStreamToken',
+        security: adminSecurity,
+        parameters: [
+          { in: 'path', name: 'exerciseId', required: true, schema: { type: 'string', format: 'uuid' } },
+          { in: 'path', name: 'questionId', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': jsonResponse('Signed audio stream token'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Exercise or audio not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
     '/api/users': {
       get: {
         tags: ['User Management'],
@@ -565,7 +636,7 @@ export const openApiDocument = {
         parameters: [
           { in: 'query', name: 'search', schema: { type: 'string' }, description: 'Search name, email, phone number, or nickname.' },
           { in: 'query', name: 'role', schema: { type: 'string', enum: ['ALL', 'STUDENT', 'TEACHER', 'ADMIN'], default: 'ALL' } },
-          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'active', 'locked', 'pending', 'deactivated'], default: 'ALL' } },
+          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'open', 'closed', 'active', 'locked', 'pending', 'deactivated'], default: 'ALL' }, description: 'open = active + pending, closed = locked + deactivated' },
           { in: 'query', name: 'page', schema: { type: 'integer', minimum: 1, default: 1 } },
           { in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
         ],
@@ -1563,9 +1634,11 @@ export const openApiDocument = {
               type: 'object',
               required: ['question_type', 'content'],
               properties: {
-                question_type: { type: 'string', enum: ['multiple_choice', 'fill_blank'] },
+                question_type: { type: 'string', enum: ['multiple_choice', 'fill_blank', 'matching', 'reorder'] },
                 content: { type: 'string' },
                 points: { type: 'number', minimum: 0.01, maximum: 100, default: 1 },
+                image_url: { type: 'string', description: 'Optional Cloudinary/HTTP image URL for multiple_choice' },
+                audio_url: { type: 'string', description: 'Optional Google Drive audio URL for multiple_choice' },
                 allow_multiple: { type: 'boolean', default: false },
                 options: { type: 'array', items: { type: 'string' } },
                 correct_indices: { type: 'array', items: { type: 'integer', minimum: 0 } },
@@ -1614,6 +1687,7 @@ export const openApiDocument = {
           message: { type: 'string', example: 'If the account is registered, password recovery instructions have been sent to the email.' },
         },
       },
+      ...workshopOpenApiSchemas,
       ErrorResponse: {
         type: 'object',
         required: ['message'],

@@ -63,10 +63,6 @@ export function extractGoogleDriveFileId(rawUrl: string | null | undefined): str
   }
 }
 
-const TOPIC_TITLE_MAX = 200
-
-/** Tên chủ đề mặc định cho các bài giảng không chia chủ đề */
-const DEFAULT_TOPIC_TITLE = 'Bài giảng'
 const LESSON_TITLE_MAX = 200
 const DESCRIPTION_MAX = 2000
 
@@ -258,23 +254,6 @@ export class LessonsService {
     })
   }
 
-  /** Tạo chủ đề mới cho khóa học */
-  async createTopic(
-    courseId: string,
-    user: AuthenticatedUser,
-    value: unknown
-  ): Promise<LessonTopic> {
-    const access = await this.assertCourseAccess(courseId, user)
-    if (!value || typeof value !== 'object') {
-      throw new LessonRequestError('Topic details are required.', 400)
-    }
-    const body = value as Record<string, unknown>
-    const title = this.validateTitle(body.title, 'Topic title', TOPIC_TITLE_MAX)
-    const description = this.validateDescription(body.description)
-    const sortOrder = await this.repo.nextTopicSortOrder(access.courseId)
-    return this.repo.insertTopic({ course_id: access.courseId, title, description, sort_order: sortOrder })
-  }
-
   /** Tạo bài giảng mới KHÔNG chia chủ đề — topic_id = null, gắn thẳng vào khóa */
   async createLessonInCourse(
     courseId: string,
@@ -295,7 +274,7 @@ export class LessonsService {
     // validate không bao giờ tạo dở bài giảng trong DB
     const quiz = this.parseQuizPayload(body.quiz)
 
-    const sortOrder = await this.repo.nextLessonSortOrder(courseId, null)
+    const sortOrder = await this.repo.nextLessonSortOrder(courseId)
     const lesson = await this.repo.insertLesson({
       course_id: courseId,
       topic_id: null,
@@ -326,47 +305,6 @@ export class LessonsService {
     return { lesson, quizSaved: Boolean(quiz) }
   }
 
-  /** Tạo bài giảng mới trong một chủ đề */
-  async createLesson(
-    topicId: string,
-    user: AuthenticatedUser,
-    value: unknown
-  ): Promise<{ topic: LessonTopic; lesson: LessonItem }> {
-    if (!UUID_PATTERN.test(topicId)) {
-      throw new LessonRequestError('Topic ID must be a valid UUID.', 400)
-    }
-    const topic = await this.repo.findTopicById(topicId)
-    if (!topic) {
-      throw new LessonRequestError('Topic not found.', 404)
-    }
-    await this.assertCourseAccess(topic.course_id, user)
-
-    if (!value || typeof value !== 'object') {
-      throw new LessonRequestError('Lesson details are required.', 400)
-    }
-    const body = value as Record<string, unknown>
-    const title = this.validateTitle(body.title, 'Lesson title', LESSON_TITLE_MAX)
-    const description = this.validateDescription(body.description)
-    const videoUrl = this.validateVideoUrl(body.video_url)
-    const status = this.validateStatus(body.status)
-    const sortOrder = await this.repo.nextLessonSortOrder(topic.course_id, topicId)
-    const lesson = await this.repo.insertLesson({
-      course_id: topic.course_id,
-      topic_id: topicId,
-      title,
-      description,
-      video_url: videoUrl,
-      status,
-      sort_order: sortOrder,
-    })
-    return { topic, lesson }
-  }
-
-  /**
-   * Cập nhật bài giảng — cho phép sửa mọi trường kể cả CHUYỂN TOPIC và đổi
-   * thứ tự (sort_order tính riêng theo từng topic). Kiểm tra quyền trên
-   * khóa của topic CŨ và topic MỚI (nếu di chuyển).
-   */
   /** Xóa bài giảng (kiểm tra quyền trên khóa chứa bài giảng) */
   async deleteLesson(lessonId: string, user: AuthenticatedUser): Promise<boolean> {
     if (!UUID_PATTERN.test(lessonId)) {
@@ -380,11 +318,12 @@ export class LessonsService {
     return this.repo.deleteLesson(lessonId)
   }
 
+  /** Cập nhật bài giảng (tiêu đề, mô tả, video_url, trạng thái, thứ tự hiển thị) */
   async updateLesson(
     lessonId: string,
     user: AuthenticatedUser,
     value: unknown
-  ): Promise<{ lesson: LessonItem; moved: boolean }> {
+  ): Promise<{ lesson: LessonItem }> {
     if (!UUID_PATTERN.test(lessonId)) {
       throw new LessonRequestError('Lesson ID must be a valid UUID.', 400)
     }
@@ -405,50 +344,20 @@ export class LessonsService {
     if ('video_url' in body) payload.video_url = this.validateVideoUrl(body.video_url)
     if ('status' in body) payload.status = this.validateStatus(body.status)
 
-    // Đổi chủ đề: gửi UUID → chuyển chương; gửi sentinel '__none__' → bỏ chủ đề (topic_id null)
-    let moved = false
-    if (
-      'topic_id' in body &&
-      typeof body.topic_id === 'string' &&
-      body.topic_id !== (lesson.topic_id ?? '__none__')
-    ) {
-      if (body.topic_id === '__none__') {
-        payload.topic_id = null
-        moved = true
-      } else if (UUID_PATTERN.test(body.topic_id)) {
-        const targetTopic = await this.repo.findTopicById(body.topic_id)
-        if (!targetTopic) {
-          throw new LessonRequestError('Target topic not found.', 404)
-        }
-        await this.assertCourseAccess(targetTopic.course_id, user)
-        payload.topic_id = body.topic_id
-        moved = true
-      } else {
-        throw new LessonRequestError('New topic ID must be a valid UUID or "__none__".', 400)
-      }
-    }
-
-    // Thứ tự hiển thị (tính riêng theo topic đích); không gửi thì nếu di chuyển
-    // sẽ tự xếp cuối danh sách đích
     if ('sort_order' in body) {
       const sortOrder = Number(body.sort_order)
       if (!Number.isSafeInteger(sortOrder) || sortOrder < 1) {
         throw new LessonRequestError('Sort order must be a positive whole number.', 400)
       }
       payload.sort_order = sortOrder
-    } else if (moved) {
-      payload.sort_order = await this.repo.nextLessonSortOrder(lesson.course_id, payload.topic_id ?? null)
     }
 
-    // Payload rỗng (VD: chỉ gửi "__none__" trùng trạng thái hiện tại) → không gọi DB
     if (Object.keys(payload).length === 0) {
-      const current = await this.repo.findLessonById(lessonId)
-      if (!current) throw new LessonRequestError('Lesson not found.', 404)
-      return { lesson: current, moved: false }
+      return { lesson }
     }
 
     const updated = await this.repo.updateLesson(lessonId, payload)
-    return { lesson: updated, moved }
+    return { lesson: updated }
   }
 
   /**

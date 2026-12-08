@@ -12,6 +12,8 @@ export interface MultipleChoiceQuestionDraft {
   id: string
   type: 'multiple_choice'
   label: string
+  imageUrl?: string
+  audioUrl?: string
   allowMultiple: boolean
   options: string[]
   correctIndices: number[]

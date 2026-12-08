@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { env } from '../../config/env.js'
 import { ExerciseRequestError } from './exercises.errors.js'
 import type { ExercisesRepository } from './exercises.repository.js'
 import { ExercisesService } from './exercises.service.js'
@@ -360,6 +361,105 @@ describe('ExercisesService', () => {
       assert.equal(firstQ.pairs[0]?.left_image_url, 'https://example.com/apple.jpg')
       assert.equal(firstQ.pairs[1]?.left_audio_url, 'https://example.com/greeting.mp3')
       assert.equal(firstQ.pairs[1]?.right_image_url, 'https://example.com/hello.png')
+    }
+  })
+
+  it('supports attaching both image_url and audio_url on multiple_choice questions and exposes them to students', async () => {
+    let savedInput: SaveCourseExerciseInput | null = null
+    const mediaExercise: CourseExerciseAdminDetail = {
+      ...makeSampleExercise(),
+      questions: [
+        {
+          id: 'q-mc-media',
+          sort_order: 1,
+          question_type: 'multiple_choice',
+          content: 'Listen to the audio and look at the picture.',
+          points: 10,
+          image_url: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+          audio_url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing',
+          options: ['Option A', 'Option B'],
+          allow_multiple: false,
+          correct_indices: [0],
+        },
+      ],
+    }
+
+    const service = new ExercisesService(
+      createFakeRepo({
+        createForCourse: async (_courseId: string, _ownerId: string, input: SaveCourseExerciseInput) => {
+          savedInput = input
+          return mediaExercise
+        },
+        findById: async () => mediaExercise,
+      })
+    )
+
+    await service.createCourseExercise(
+      COURSE_ID,
+      { id: TEACHER_ID, role: 'ADMIN' },
+      {
+        title: 'Listening + Visual MCQ',
+        questions: [
+          {
+            question_type: 'multiple_choice',
+            content: 'Listen and choose',
+            image_url: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+            audio_url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing',
+            allow_multiple: false,
+            options: ['Yes', 'No'],
+            correct_indices: [0],
+          },
+        ],
+      }
+    )
+
+    assert.ok(savedInput)
+    const createdMc = (savedInput as SaveCourseExerciseInput).questions[0]
+    assert.equal(createdMc?.question_type, 'multiple_choice')
+    if (createdMc?.question_type === 'multiple_choice') {
+      assert.equal(createdMc.image_url, 'https://res.cloudinary.com/demo/image/upload/sample.jpg')
+      assert.equal(
+        createdMc.audio_url,
+        'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing'
+      )
+    }
+
+    const studentView = await service.getExerciseDetail(EXERCISE_ID, {
+      id: STUDENT_ID,
+      role: 'STUDENT',
+    })
+    const studentMc = studentView.questions[0]
+    assert.equal(studentMc?.question_type, 'multiple_choice')
+    if (studentMc?.question_type === 'multiple_choice') {
+      assert.equal(studentMc.image_url, 'https://res.cloudinary.com/demo/image/upload/sample.jpg')
+      assert.equal(
+        studentMc.audio_url,
+        'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing'
+      )
+      assert.equal('correct_indices' in studentMc, false)
+    }
+  })
+
+  it('signs and resolves Google Drive audio preview tokens and rejects non-Drive URLs', () => {
+    const mutableEnv = env as { authJwtSecret: string }
+    const previousSecret = mutableEnv.authJwtSecret
+    mutableEnv.authJwtSecret = 'test-secret-for-exercise-audio-stream-at-least-32-bytes'
+    try {
+      const service = new ExercisesService(createFakeRepo())
+      const { token } = service.createAudioPreviewToken(
+        'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing',
+        { id: TEACHER_ID, role: 'ADMIN' }
+      )
+      const resolved = service.resolveAudioPreviewStream(token)
+      assert.equal(resolved.driveFileId, '1AbCdEfGhIjKlMnOpQrStUvWxYz')
+      assert.ok(resolved.downloadUrl.includes('1AbCdEfGhIjKlMnOpQrStUvWxYz'))
+
+      assert.throws(
+        () => service.createAudioPreviewToken('https://example.com/audio.mp3', { id: TEACHER_ID, role: 'ADMIN' }),
+        (err: unknown) => err instanceof ExerciseRequestError && err.status === 400
+      )
+    } finally {
+      mutableEnv.authJwtSecret = previousSecret
     }
   })
 })
