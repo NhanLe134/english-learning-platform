@@ -15,7 +15,9 @@ import { workshopsRouter } from './modules/workshops/workshop.routes.js'
 import { dailyWordRouter } from './modules/daily-word/daily-word.routes.js'
 import { teacherRouter } from './modules/teachers/teacher.routes.js'
 import { lessonsRouter } from './modules/lessons/lessons.routes.js'
+import { ebooksRouter } from './modules/ebooks/ebooks.routes.js'
 import { exercisesRouter } from './modules/exercises/exercises.routes.js'
+import { gradingRouter } from './modules/grading/grading.routes.js'
 import { uploadsRouter } from './modules/uploads/uploads.routes.js'
 import { openApiDocument } from './openapi.js'
 
@@ -78,7 +80,9 @@ app.use('/api/users', usersRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/courses', coursesRouter)
 app.use('/api/lessons', lessonsRouter)
+app.use('/api/ebooks', ebooksRouter)
 app.use('/api/exercises', exercisesRouter)
+app.use('/api/grading', gradingRouter)
 
 app.use('/api/payment', paymentsRouter)
 

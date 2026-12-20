@@ -268,10 +268,16 @@ export class ExercisesController {
       const user = getAuthUser(response)
       const exerciseId = String(request.params.exerciseId ?? '')
       const questionId = String(request.params.questionId ?? '')
+      const rawItemId =
+        (request.body && typeof request.body === 'object'
+          ? (request.body as Record<string, unknown>).item_id
+          : undefined) ?? request.query.itemId
+      const itemId = typeof rawItemId === 'string' && rawItemId.trim() ? rawItemId.trim() : undefined
       const result = await exercisesService.createQuestionAudioStreamToken(
         exerciseId,
         questionId,
-        user
+        user,
+        itemId
       )
       response.setHeader('Cache-Control', 'private, no-store, max-age=0')
       response.status(200).json({

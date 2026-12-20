@@ -50,10 +50,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'bao_cao_thong_ke',
-      label: 'Báo cáo & Thống kê',
+      label: 'Chấm bài & Thống kê',
       icon: BarChart3,
       badgeDot: false,
-      // Chưa có trang — chưa gắn href
+      href: '/admin/grading',
     },
     {
       id: 'workshop',
@@ -61,6 +61,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Presentation,
       badgeDot: false,
       href: '/admin/workshops',
+    },
+    {
+      id: 'quan_ly_ebook',
+      label: 'Quản lý Ebook',
+      icon: BookOpen,
+      badgeDot: false,
+      href: '/admin/ebooks',
     },
     {
       id: 'thanh_toan',

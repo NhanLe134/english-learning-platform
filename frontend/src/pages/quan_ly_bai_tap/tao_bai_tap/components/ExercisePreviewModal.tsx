@@ -214,7 +214,7 @@ export function ExercisePreviewModal({
                     ))}
                   </div>
                 </div>
-              ) : (
+              ) : question.type === 'sentence_order' ? (
                 <div className="space-y-3">
                   <div className="min-h-[52px] rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-3 text-xs text-[#6B7076]">
                     Khay ghép câu của học viên
@@ -235,6 +235,10 @@ export function ExercisePreviewModal({
                       <span className="text-xs text-[#9CA3AF]">(Chưa nhập câu tiếng Anh)</span>
                     )}
                   </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-3 text-xs text-[#6B7076]">
+                  Xem trước chi tiết dạng câu hỏi này ở giao diện học viên sau khi lưu bài tập.
                 </div>
               )}
             </article>

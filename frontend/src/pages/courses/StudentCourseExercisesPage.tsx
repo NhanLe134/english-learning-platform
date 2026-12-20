@@ -6,8 +6,6 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
   HelpCircle,
   Lightbulb,
@@ -27,6 +25,8 @@ import { courseCatalogApi } from './services/courseCatalogApi'
 import { lessonApi } from '../them_bai_giang/services/lessonApi'
 import { exerciseApi } from '../quan_ly_bai_tap/services/exerciseApi'
 import { QuestionAudioPlayer } from '../quan_ly_bai_tap/components/QuestionAudioPlayer'
+import { isGoogleDriveLink } from '../quan_ly_bai_tap/components/MultipleChoiceMediaEditor'
+import { SpeakingQuestionBody } from './components/Sprint4QuestionBodies'
 import {
   buildApiSubmissionAnswers,
   clearExerciseDraft,
@@ -366,16 +366,6 @@ const WordOrderQuestionBody: React.FC<{
     onChangeSelected(selectedTokenIds.filter((id) => id !== tokenId))
   }
 
-  const handleMoveToken = (index: number, direction: -1 | 1) => {
-    const target = index + direction
-    if (target < 0 || target >= selectedTokenIds.length) return
-    const next = [...selectedTokenIds]
-    const [moved] = next.splice(index, 1)
-    if (!moved) return
-    next.splice(target, 0, moved)
-    onChangeSelected(next)
-  }
-
   const handleDropOnTray = (e: React.DragEvent, targetIndex?: number) => {
     e.preventDefault()
     const tokenId = e.dataTransfer.getData('text/plain') || draggedTokenId
@@ -394,26 +384,6 @@ const WordOrderQuestionBody: React.FC<{
 
   return (
     <div className="ex-word-order-wrapper">
-      {(question.imageUrl || question.audioUrl) && (
-        <div className="mb-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          {question.imageUrl && (
-            <img
-              src={question.imageUrl}
-              alt="Hình minh họa câu hỏi"
-              className="max-h-56 w-auto max-w-full rounded-lg border border-slate-200 object-contain"
-              loading="lazy"
-            />
-          )}
-          {question.audioUrl && (
-            <audio
-              controls
-              preload="metadata"
-              src={question.audioUrl}
-              className="h-9 w-full max-w-md"
-            />
-          )}
-        </div>
-      )}
       {/* Answer tray */}
       <div
         className={`ex-sentence-tray ${draggedTokenId ? 'is-drop-ready' : ''}`}
@@ -456,17 +426,6 @@ const WordOrderQuestionBody: React.FC<{
                     dragOverIndex === index ? 'is-drag-over' : ''
                   }`}
                 >
-                  {index > 0 && (
-                    <button
-                      type="button"
-                      className="ex-chip-move-btn"
-                      onClick={() => handleMoveToken(index, -1)}
-                      aria-label={`Chuyển "${token.text}" sang trái`}
-                      title="Chuyển sang trái"
-                    >
-                      <ChevronLeft size={12} />
-                    </button>
-                  )}
                   <button
                     type="button"
                     className="ex-chip-text-btn"
@@ -474,26 +433,6 @@ const WordOrderQuestionBody: React.FC<{
                     title="Nhấp để gỡ khỏi câu"
                   >
                     {token.text}
-                  </button>
-                  {index < selectedTokenIds.length - 1 && (
-                    <button
-                      type="button"
-                      className="ex-chip-move-btn"
-                      onClick={() => handleMoveToken(index, 1)}
-                      aria-label={`Chuyển "${token.text}" sang phải`}
-                      title="Chuyển sang phải"
-                    >
-                      <ChevronRight size={12} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="ex-chip-remove-btn"
-                    onClick={() => handleRemoveToken(token.id)}
-                    aria-label={`Gỡ từ "${token.text}"`}
-                    title="Gỡ từ"
-                  >
-                    <X size={12} />
                   </button>
                 </div>
               )
@@ -849,7 +788,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     return () => stopAllAudio()
   }, [stopAllAudio])
 
-  const handlePlayAudio = (id: string, source: string) => {
+  const handlePlayAudio = async (id: string, source: string, questionId?: string) => {
     if (playingAudioId === id) {
       stopAllAudio()
       setPlayingAudioId(null)
@@ -859,7 +798,22 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     setPlayingAudioId(id)
     const isMediaUrl = /^https?:\/\/|^data:audio\//i.test(source.trim())
     if (isMediaUrl) {
-      const audio = new Audio(source)
+      let resolvedSource = source
+      if (isGoogleDriveLink(source) && activeExercise?.id && questionId && accessToken) {
+        try {
+          resolvedSource = await exerciseApi.getQuestionAudioStreamUrl(
+            activeExercise.id,
+            questionId,
+            accessToken,
+            async () => (await refreshSession()).accessToken,
+            id
+          )
+        } catch {
+          setPlayingAudioId((prev) => (prev === id ? null : prev))
+          return
+        }
+      }
+      const audio = new Audio(resolvedSource)
       activeAudioRef.current = audio
       audio.onended = () => {
         if (activeAudioRef.current === audio) activeAudioRef.current = null
@@ -1298,7 +1252,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                                           onChange={(e) =>
                                             handleChangeFillBlank(question, blankId, e.target.value)
                                           }
-                                          placeholder={part.placeholder || 'Nhập từ...'}
+                                          placeholder={part.placeholder ?? ''}
                                           aria-label={`Ô điền từ ${blankId}`}
                                           className={`ex-fill-input ${val.trim() ? 'has-value' : ''}`}
                                         />
@@ -1349,7 +1303,9 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                                   }
                                   onChangePairs={(next) => handleChangeMatching(question, next)}
                                   playingAudioId={playingAudioId}
-                                  onPlayAudio={handlePlayAudio}
+                                  onPlayAudio={(itemId, source) =>
+                                    void handlePlayAudio(itemId, source, question.id)
+                                  }
                                 />
                               )}
 
@@ -1363,6 +1319,21 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                                   }
                                   onChangeSelected={(nextIds) =>
                                     handleChangeWordOrder(question, nextIds)
+                                  }
+                                />
+                              )}
+
+                              {question.type === 'speaking' && (
+                                <SpeakingQuestionBody
+                                  exerciseId={activeExercise?.id}
+                                  question={question}
+                                  value={
+                                    answers[question.id] && !Array.isArray(answers[question.id])
+                                      ? (answers[question.id] as Record<string, string>)
+                                      : {}
+                                  }
+                                  onChange={(next) =>
+                                    setAnswers((prev) => ({ ...prev, [question.id]: next }))
                                   }
                                 />
                               )}

@@ -7,14 +7,91 @@ import { OrderTable } from './components/OrderTable'
 import { OrderPagination } from './components/OrderPagination'
 import { OrderDetailModal } from './components/OrderDetailModal'
 import { paymentApi } from './services/paymentApi'
+import { ebookApi, type AdminEbookOrderDetail } from '../ebooks/ebookApi'
+import { createAdminWorkshopApi, type AdminRegistration, type WorkshopRegistrationStatus } from '../workshops/workshopApi'
 import { useAuth } from '../auth/auth-context'
 import type {
   PaymentFilterState,
   AdminPaymentOrder,
   PaginationInfo,
+  PaymentOrderStatus,
 } from './types'
 import '../quan_ly_nguoi_dung/quan_ly_nguoi_dung.css'
 import './quan_ly_thanh_toan.css'
+
+function mapWorkshopStatus(status: WorkshopRegistrationStatus): PaymentOrderStatus {
+  switch (status) {
+    case 'confirmed':
+    case 'attended':
+      return 'paid'
+    case 'pending_payment':
+      return 'pending'
+    case 'expired':
+      return 'expired'
+    case 'cancelled':
+      return 'cancelled'
+    case 'refund_pending':
+    case 'refunded':
+      return 'refunded'
+  }
+}
+
+function mapEbookOrder(o: AdminEbookOrderDetail): AdminPaymentOrder {
+  return {
+    orderId: o.id,
+    studentId: o.student_id ?? '',
+    studentName: o.student_name,
+    studentEmail: o.student_email,
+    studentPhone: null,
+    courseId: o.ebook_id,
+    courseTitle: `[Ebook] ${o.ebook_title}`,
+    courseSlug: null,
+    amount: o.amount,
+    currency: 'VND',
+    status: o.status,
+    transferContent: `EBOOK${o.id.slice(0, 8).toUpperCase()}`,
+    provider: 'sepay',
+    providerTransactionId: null,
+    paidAt: o.status === 'paid' ? o.created_at : null,
+    createdAt: o.created_at,
+    providerOrderId: null,
+    expiredAt: null,
+    updatedAt: o.created_at,
+    enrollmentStatus: o.status === 'paid' ? 'active' : null,
+    enrollmentId: null,
+    needsAttention: false,
+    productType: 'ebook',
+  }
+}
+
+function mapWorkshopRegistration(r: AdminRegistration, workshopTitle: string): AdminPaymentOrder {
+  const status = mapWorkshopStatus(r.status)
+  return {
+    orderId: r.id,
+    studentId: r.studentId ?? '',
+    studentName: r.fullName,
+    studentEmail: r.email,
+    studentPhone: r.phoneNumber,
+    courseId: r.workshopId,
+    courseTitle: `[Workshop] ${workshopTitle}`,
+    courseSlug: null,
+    amount: r.amount,
+    currency: 'VND',
+    status,
+    transferContent: r.transferContent ?? '',
+    provider: 'sepay',
+    providerTransactionId: r.providerTransactionId,
+    paidAt: r.paidAt,
+    createdAt: r.registeredAt,
+    providerOrderId: null,
+    expiredAt: r.expiresAt,
+    updatedAt: r.paidAt ?? r.registeredAt,
+    enrollmentStatus: status === 'paid' ? 'active' : null,
+    enrollmentId: null,
+    needsAttention: r.status === 'refund_pending',
+    productType: 'workshop',
+  }
+}
 
 export const QuanLyThanhToanPage: React.FC = () => {
   const { accessToken, refreshSession } = useAuth()
@@ -68,24 +145,109 @@ export const QuanLyThanhToanPage: React.FC = () => {
     setTimeout(() => setToast(null), 4000)
   }
 
-  // Load orders from backend API
+  // Load orders from backend API (courses + ebooks + workshops)
   const loadOrders = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
+      const refresh = async () => (await refreshSession()).accessToken
 
-      const ordersResult = await paymentApi.getOrders(
-        filters,
-        accessToken,
-        async () => (await refreshSession()).accessToken
-      )
-      if (filters.productType === 'ebook' || filters.productType === 'workshop') {
-        setOrders([])
-        setPagination({ page: 1, limit: filters.limit, total: 0, totalPages: 1 })
-      } else {
-        setOrders(ordersResult.items)
+      const includeCourse = filters.productType === 'ALL' || filters.productType === 'course'
+      const includeEbook = filters.productType === 'ALL' || filters.productType === 'ebook'
+      const includeWorkshop = filters.productType === 'ALL' || filters.productType === 'workshop'
+
+      // If filtering only courses, preserve server-side pagination directly
+      if (filters.productType === 'course') {
+        const ordersResult = await paymentApi.getOrders(filters, accessToken, refresh)
+        setOrders(ordersResult.items.map((item) => ({ ...item, productType: 'course' as const })))
         setPagination(ordersResult)
+        setSelectedOrderIds(new Set())
+        return
       }
+
+      const [courseOrders, ebookOrders, workshopOrders] = await Promise.all([
+        includeCourse
+          ? paymentApi
+              .getOrders({ ...filters, page: 1, limit: 200 }, accessToken, refresh)
+              .then((res) => res.items.map((item) => ({ ...item, productType: 'course' as const })))
+              .catch(() => [] as AdminPaymentOrder[])
+          : Promise.resolve([] as AdminPaymentOrder[]),
+        includeEbook
+          ? ebookApi
+              .listAdminOrders(accessToken, refresh)
+              .then((rows) => rows.map(mapEbookOrder))
+              .catch(() => [] as AdminPaymentOrder[])
+          : Promise.resolve([] as AdminPaymentOrder[]),
+        includeWorkshop
+          ? (async () => {
+              try {
+                const wsApi = createAdminWorkshopApi(accessToken, refresh)
+                const workshops = await wsApi.list()
+                const lists = await Promise.all(
+                  workshops.map((w) =>
+                    wsApi
+                      .registrations(w.id)
+                      .then((regs) => regs.map((r) => mapWorkshopRegistration(r, w.title)))
+                      .catch(() => [] as AdminPaymentOrder[])
+                  )
+                )
+                return lists.flat()
+              } catch {
+                return [] as AdminPaymentOrder[]
+              }
+            })()
+          : Promise.resolve([] as AdminPaymentOrder[]),
+      ])
+
+      const query = filters.search.trim().toLowerCase()
+      const fromTs = filters.dateFrom ? Date.parse(filters.dateFrom) : NaN
+      const toTs = filters.dateTo ? Date.parse(filters.dateTo) + 86_400_000 : NaN
+
+      const merged = [...courseOrders, ...ebookOrders, ...workshopOrders].filter((order) => {
+        if (filters.status !== 'ALL' && order.status !== filters.status) return false
+        if (filters.enrollment === 'has_enrollment' && !order.enrollmentStatus) return false
+        if (filters.enrollment === 'missing_enrollment' && order.enrollmentStatus) return false
+        if (query) {
+          const hay = [
+            order.orderId,
+            order.studentName,
+            order.studentEmail,
+            order.courseTitle,
+            order.transferContent,
+          ]
+            .join(' ')
+            .toLowerCase()
+          if (!hay.includes(query)) return false
+        }
+        const createdTs = Date.parse(order.createdAt)
+        if (Number.isFinite(fromTs) && createdTs < fromTs) return false
+        if (Number.isFinite(toTs) && createdTs >= toTs) return false
+        return true
+      })
+
+      const dir = filters.sortOrder === 'asc' ? 1 : -1
+      merged.sort((a, b) => {
+        switch (filters.sortBy) {
+          case 'amount':
+            return (a.amount - b.amount) * dir
+          case 'student_name':
+            return a.studentName.localeCompare(b.studentName, 'vi') * dir
+          case 'course_title':
+            return a.courseTitle.localeCompare(b.courseTitle, 'vi') * dir
+          case 'paid_at':
+            return ((Date.parse(a.paidAt ?? '') || 0) - (Date.parse(b.paidAt ?? '') || 0)) * dir
+          case 'created_at':
+          default:
+            return (Date.parse(a.createdAt) - Date.parse(b.createdAt)) * dir
+        }
+      })
+
+      const total = merged.length
+      const totalPages = Math.max(1, Math.ceil(total / filters.limit))
+      const safePage = Math.min(filters.page, totalPages)
+      const start = (safePage - 1) * filters.limit
+      setOrders(merged.slice(start, start + filters.limit))
+      setPagination({ page: safePage, limit: filters.limit, total, totalPages })
       setSelectedOrderIds(new Set())
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : 'Lỗi kết nối máy chủ'
@@ -142,6 +304,10 @@ export const QuanLyThanhToanPage: React.FC = () => {
     orderId: string,
     fallbackOrder: AdminPaymentOrder | null = null
   ) => {
+    if (fallbackOrder && fallbackOrder.productType && fallbackOrder.productType !== 'course') {
+      setDetailModal({ isOpen: true, order: fallbackOrder, loading: false })
+      return
+    }
     setDetailModal({ isOpen: true, order: fallbackOrder, loading: true })
     try {
       const detailedOrder = await paymentApi.getOrderDetail(

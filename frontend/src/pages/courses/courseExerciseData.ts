@@ -11,6 +11,7 @@ export type CourseExerciseQuestionType =
   | 'fill_blank'
   | 'matching'
   | 'word_order'
+  | 'speaking'
 
 interface BaseExerciseQuestion {
   id: string
@@ -81,15 +82,23 @@ export interface WordOrderQuestion extends BaseExerciseQuestion {
   audioUrl?: string
 }
 
+export interface SpeakingQuestion extends BaseExerciseQuestion {
+  type: 'speaking'
+  imageUrl?: string
+  sampleAudioUrl?: string
+  promptNote?: string
+}
+
 export type CourseExerciseQuestion =
   | MultipleChoiceQuestion
   | FillBlankQuestion
   | MatchingQuestion
   | WordOrderQuestion
+  | SpeakingQuestion
 
 export type QuestionAnswerValue =
   | string[] // multiple_choice (selected option ids) or word_order (selected token ids)
-  | Record<string, string> // fill_blank (blankId -> text) or matching (leftId -> rightId)
+  | Record<string, string> // fill_blank, matching, listening/reading sub-answers (subId -> json), writing (text), speaking (audioUrl)
 
 export type ExerciseAnswersMap = Record<string, QuestionAnswerValue>
 
@@ -115,6 +124,7 @@ export interface GradedQuestionResult {
   type: CourseExerciseQuestionType
   prompt: string
   isCorrect: boolean
+  pendingReview?: boolean
   earnedPoints: number
   maxPoints: number
   hint: string
@@ -135,6 +145,7 @@ export const COURSE_EXERCISE_TYPE_LABELS: Record<CourseExerciseQuestionType, str
   fill_blank: 'Điền từ',
   matching: 'Nối từ / câu',
   word_order: 'Sắp xếp từ thành câu',
+  speaking: 'Luyện nói (Speaking)',
 }
 
 function optionLetter(index: number): string {
@@ -158,7 +169,7 @@ function parseFillBlankParts(content: string, blankCount: number): {
       if (idx < detectedBlanks) {
         const blankId = `b${idx + 1}`
         blankIds.push(blankId)
-        parts.push({ kind: 'blank', blankId, placeholder: `Ô trống ${idx + 1}...` })
+        parts.push({ kind: 'blank', blankId })
       }
     })
     return { parts, blankIds }
@@ -276,6 +287,19 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
     }
   }
 
+  if (q.question_type === 'speaking') {
+    return {
+      id: q.id,
+      type: 'speaking',
+      prompt: q.content || 'Ghi âm câu trả lời của bạn:',
+      points: Number(q.points) || 10,
+      imageUrl: q.image_url,
+      sampleAudioUrl: q.sample_audio_url,
+      promptNote: q.prompt_note,
+      hint: 'Nhấn Bắt đầu ghi âm và có thể thu lại không giới hạn số lần trước khi nộp.',
+    }
+  }
+
   return null
 }
 
@@ -345,6 +369,14 @@ export function buildApiSubmissionAnswers(
       }
     }
 
+    if (q.type === 'speaking') {
+      const map = raw && !Array.isArray(raw) ? raw : {}
+      return {
+        question_id: q.id,
+        audio_url: map.audioUrl ?? '',
+      }
+    }
+
     const tokenMap = new Map(q.tokens.map((t) => [t.id, t.text]))
     const orderedTokens = Array.isArray(raw)
       ? raw.map((id) => tokenMap.get(id) ?? '').filter(Boolean)
@@ -369,6 +401,7 @@ export function mapSubmitResultToSummary(
       type: question.type,
       prompt: question.prompt,
       isCorrect: Boolean(serverRes?.is_correct),
+      pendingReview: Boolean(serverRes?.pending_review),
       earnedPoints: Number(serverRes?.earned_points ?? 0),
       maxPoints: Number(serverRes?.max_points ?? question.points),
       hint: question.hint,
@@ -407,6 +440,10 @@ export function isQuestionAnswered(
   if (question.type === 'matching') {
     if (Array.isArray(value)) return false
     return question.leftItems.every((left) => Boolean(value[left.id]))
+  }
+  if (question.type === 'speaking') {
+    if (Array.isArray(value)) return false
+    return Boolean((value.audioUrl ?? '').trim())
   }
   return false
 }

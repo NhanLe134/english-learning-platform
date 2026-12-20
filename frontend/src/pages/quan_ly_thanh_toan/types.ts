@@ -48,6 +48,7 @@ export interface AdminPaymentOrder {
   studentAddress?: string | null
   courseInstructor?: string | null
   courseDetails?: AdminPaymentCourseDetails | null
+  productType?: 'course' | 'ebook' | 'workshop'
 }
 
 export type PaymentProductType = 'ALL' | 'course' | 'ebook' | 'workshop'

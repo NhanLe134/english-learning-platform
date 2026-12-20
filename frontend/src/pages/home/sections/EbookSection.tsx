@@ -24,10 +24,10 @@ export function EbookSection() {
 
         <div>
           <span className="inline-block rounded-full border border-brand-200 px-3 py-1 text-xs font-bold text-brand-600">
-            Tài Liệu Độc Quyền
+            Tài liệu độc quyền
           </span>
           <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-900 sm:text-3xl">
-            Tủ Sách Tự Học
+            Tủ sách tự học
           </h2>
 
           <ul className="mt-6 space-y-4">

@@ -255,6 +255,31 @@ export class ExercisesRepository {
       }
     }
 
+    if (row.question_type === 'speaking') {
+      const imageUrl =
+        typeof payload.image_url === 'string' && payload.image_url.trim()
+          ? payload.image_url.trim()
+          : undefined
+      const sampleAudioUrl =
+        typeof payload.sample_audio_url === 'string' && payload.sample_audio_url.trim()
+          ? payload.sample_audio_url.trim()
+          : undefined
+      const promptNote =
+        typeof payload.prompt_note === 'string' && payload.prompt_note.trim()
+          ? payload.prompt_note.trim()
+          : undefined
+      return {
+        id: row.id,
+        sort_order: sortOrder,
+        question_type: 'speaking',
+        content: row.content,
+        points,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(sampleAudioUrl ? { sample_audio_url: sampleAudioUrl } : {}),
+        ...(promptNote ? { prompt_note: promptNote } : {}),
+      }
+    }
+
     if (row.question_type === 'reorder') {
       const sentence = typeof payload.sentence === 'string' ? payload.sentence : ''
       const splitMode = payload.split_mode === 'phrase' ? 'phrase' : 'word'
@@ -318,6 +343,14 @@ export class ExercisesRepository {
           ...(p.right_image_url ? { right_image_url: p.right_image_url } : {}),
           ...(p.right_audio_url ? { right_audio_url: p.right_audio_url } : {}),
         })),
+      }
+    }
+
+    if (question.question_type === 'speaking') {
+      return {
+        ...(question.image_url ? { image_url: question.image_url } : {}),
+        ...(question.sample_audio_url ? { sample_audio_url: question.sample_audio_url } : {}),
+        ...(question.prompt_note ? { prompt_note: question.prompt_note } : {}),
       }
     }
 
@@ -669,14 +702,17 @@ export class ExercisesRepository {
 
     if (!profile) return false
 
+    const hasPendingReview = results.some((r) => r.pending_review)
+    const nowIso = new Date().toISOString()
+
     const { data: attempt, error: attemptError } = await client
       .from('exercise_attempts')
       .insert({
         exercise_id: exerciseId,
         student_id: studentId,
-        submitted_at: new Date().toISOString(),
+        submitted_at: nowIso,
         score: scorePercent,
-        status: 'graded',
+        status: hasPendingReview ? 'submitted' : 'graded',
       })
       .select('id')
       .single()
@@ -692,11 +728,24 @@ export class ExercisesRepository {
           attempt_id: attempt.id,
           question_id: res.question_id,
           answer: rawAnswer,
-          is_correct: res.is_correct,
-          score: res.earned_points,
+          is_correct: res.pending_review ? null : res.is_correct,
+          score: res.pending_review ? null : res.earned_points,
         },
         { onConflict: 'attempt_id,question_id' }
       )
+
+      if (res.question_type === 'speaking') {
+        const fileUrl = typeof rawAnswer.audio_url === 'string' ? rawAnswer.audio_url : null
+        await client.from('submissions').insert({
+          attempt_id: attempt.id,
+          question_id: res.question_id,
+          text_content: null,
+          file_url: fileUrl,
+          word_count: null,
+          status: 'pending_review',
+          submitted_at: nowIso,
+        })
+      }
     }
 
     return true

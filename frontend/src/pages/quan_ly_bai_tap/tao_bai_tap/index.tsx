@@ -20,11 +20,13 @@ import { FillBlankQuestionForm } from './components/FillBlankQuestionForm'
 import { MatchingQuestionForm } from './components/MatchingQuestionForm'
 import { MultipleChoiceQuestionForm } from './components/MultipleChoiceQuestionForm'
 import { SentenceOrderQuestionForm } from './components/SentenceOrderQuestionForm'
+import { SpeakingQuestionForm } from './components/SpeakingQuestionForm'
 import {
   createEmptyFillBlankQuestion,
   createEmptyMatchingQuestion,
   createEmptyMultipleChoiceQuestion,
   createEmptySentenceOrderQuestion,
+  createEmptySpeakingQuestion,
   shuffleTokens,
   splitSentenceTokens,
   validateExerciseBeforeSave,
@@ -66,12 +68,19 @@ const QUESTION_TYPE_OPTIONS: QuestionTypeCardOption[] = [
     description: 'Sắp xếp từ thành câu chuẩn ngữ pháp',
     implemented: true,
   },
+  {
+    type: 'speaking',
+    title: 'Speaking (Nói)',
+    description: 'Thu âm trực tiếp qua micro & nhận lời phê GV',
+    implemented: true,
+  },
 ]
 
 function createEmptyQuestionByType(type: ImplementedQuestionType): ExerciseQuestionDraft {
   if (type === 'multiple_choice') return createEmptyMultipleChoiceQuestion()
   if (type === 'fill_blank') return createEmptyFillBlankQuestion()
   if (type === 'matching') return createEmptyMatchingQuestion()
+  if (type === 'speaking') return createEmptySpeakingQuestion()
   return createEmptySentenceOrderQuestion()
 }
 
@@ -102,11 +111,14 @@ function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
         !p.rightAudioUrl?.trim()
     )
   }
-  return (
-    !question.sentence.trim() &&
-    !question.imageUrl?.trim() &&
-    !question.audioUrl?.trim()
-  )
+  if (question.type === 'sentence_order') {
+    return (
+      !question.sentence.trim() &&
+      !question.imageUrl?.trim() &&
+      !question.audioUrl?.trim()
+    )
+  }
+  return !question.label.trim() && !question.imageUrl?.trim() && !question.sampleAudioUrl?.trim()
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -181,6 +193,15 @@ export function TaoBaiTapPage() {
                 rightImageUrl: p.right_image_url,
                 rightAudioUrl: p.right_audio_url,
               })),
+            })
+          } else if (q.question_type === 'speaking') {
+            mapped.push({
+              id: q.id,
+              type: 'speaking',
+              label: q.content,
+              imageUrl: q.image_url,
+              sampleAudioUrl: q.sample_audio_url,
+              promptNote: q.prompt_note ?? '',
             })
           } else if (q.question_type === 'reorder') {
             const sentence = q.sentence ?? (q.correct_tokens ?? []).join(' ')
@@ -380,6 +401,16 @@ export function TaoBaiTapPage() {
             ...(p.rightImageUrl?.trim() ? { right_image_url: p.rightImageUrl.trim() } : {}),
             ...(p.rightAudioUrl?.trim() ? { right_audio_url: p.rightAudioUrl.trim() } : {}),
           })),
+        }
+      }
+      if (q.type === 'speaking') {
+        return {
+          question_type: 'speaking',
+          content: q.label.trim(),
+          points: 10,
+          ...(q.imageUrl?.trim() ? { image_url: q.imageUrl.trim() } : {}),
+          ...(q.sampleAudioUrl?.trim() ? { sample_audio_url: q.sampleAudioUrl.trim() } : {}),
+          ...(q.promptNote.trim() ? { prompt_note: q.promptNote.trim() } : {}),
         }
       }
       const tokens = splitSentenceTokens(q.sentence, q.splitMode)
@@ -669,7 +700,9 @@ export function TaoBaiTapPage() {
                       ? 'Nhập nội dung câu hỏi trắc nghiệm...'
                       : question.type === 'fill_blank'
                         ? 'VD: She gave a very ___ explanation of the new rule.'
-                        : 'VD: Nối thành ngữ'
+                        : question.type === 'speaking'
+                          ? 'Nhập đề bài luyện nói (Speaking)...'
+                          : 'VD: Nối thành ngữ'
                   return (
                     <article
                       key={question.id}
@@ -742,6 +775,13 @@ export function TaoBaiTapPage() {
 
                       {question.type === 'matching' && (
                         <MatchingQuestionForm
+                          question={question}
+                          onChange={handleUpdateQuestion}
+                        />
+                      )}
+
+                      {question.type === 'speaking' && (
+                        <SpeakingQuestionForm
                           question={question}
                           onChange={handleUpdateQuestion}
                         />

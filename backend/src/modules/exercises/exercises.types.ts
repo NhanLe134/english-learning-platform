@@ -1,5 +1,10 @@
 export type ExerciseStatus = 'draft' | 'published' | 'archived'
-export type CourseExerciseQuestionType = 'multiple_choice' | 'fill_blank' | 'matching' | 'reorder'
+export type CourseExerciseQuestionType =
+  | 'multiple_choice'
+  | 'fill_blank'
+  | 'matching'
+  | 'reorder'
+  | 'speaking'
 export type ReorderSplitMode = 'word' | 'phrase'
 
 export interface AuthenticatedExerciseUser {
@@ -67,11 +72,23 @@ export interface ReorderQuestionData {
   audio_url?: string
 }
 
+export interface SpeakingQuestionData {
+  id: string
+  sort_order: number
+  question_type: 'speaking'
+  content: string
+  points: number
+  image_url?: string
+  sample_audio_url?: string
+  prompt_note?: string
+}
+
 export type ExerciseQuestionAdminView =
   | MultipleChoiceQuestionData
   | FillBlankQuestionData
   | MatchingQuestionData
   | ReorderQuestionData
+  | SpeakingQuestionData
 
 export interface MultipleChoiceQuestionStudentView {
   id: string
@@ -117,11 +134,23 @@ export interface ReorderQuestionStudentView {
   audio_url?: string
 }
 
+export interface SpeakingQuestionStudentView {
+  id: string
+  sort_order: number
+  question_type: 'speaking'
+  content: string
+  points: number
+  image_url?: string
+  sample_audio_url?: string
+  prompt_note?: string
+}
+
 export type ExerciseQuestionStudentView =
   | MultipleChoiceQuestionStudentView
   | FillBlankQuestionStudentView
   | MatchingQuestionStudentView
   | ReorderQuestionStudentView
+  | SpeakingQuestionStudentView
 
 export interface CourseExerciseSummary {
   id: string
@@ -193,11 +222,21 @@ export interface ReorderQuestionInput {
   audio_url?: string
 }
 
+export interface SpeakingQuestionInput {
+  question_type: 'speaking'
+  content: string
+  points?: number
+  image_url?: string
+  sample_audio_url?: string
+  prompt_note?: string
+}
+
 export type ExerciseQuestionInput =
   | MultipleChoiceQuestionInput
   | FillBlankQuestionInput
   | MatchingQuestionInput
   | ReorderQuestionInput
+  | SpeakingQuestionInput
 
 export interface SaveCourseExerciseInput {
   title: string
@@ -228,16 +267,23 @@ export interface ReorderAnswerSubmission {
   ordered_tokens: string[]
 }
 
+export interface SpeakingAnswerSubmission {
+  question_id: string
+  audio_url: string
+}
+
 export type ExerciseAnswerSubmission =
   | MultipleChoiceAnswerSubmission
   | FillBlankAnswerSubmission
   | MatchingAnswerSubmission
   | ReorderAnswerSubmission
+  | SpeakingAnswerSubmission
 
 export interface SubmitCourseExerciseQuestionResult {
   question_id: string
   question_type: CourseExerciseQuestionType
   is_correct: boolean
+  pending_review?: boolean
   earned_points: number
   max_points: number
   correct_indices?: number[]

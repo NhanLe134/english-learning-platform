@@ -3,6 +3,7 @@ export type ImplementedQuestionType =
   | 'fill_blank'
   | 'matching'
   | 'sentence_order'
+  | 'speaking'
 export type AllExerciseQuestionType = ImplementedQuestionType
 
 export type SentenceSplitMode = 'word' | 'phrase'
@@ -59,11 +60,21 @@ export interface SentenceOrderQuestionDraft {
   audioUrl?: string
 }
 
+export interface SpeakingQuestionDraft {
+  id: string
+  type: 'speaking'
+  label: string
+  imageUrl?: string
+  sampleAudioUrl?: string
+  promptNote: string
+}
+
 export type ExerciseQuestionDraft =
   | MultipleChoiceQuestionDraft
   | FillBlankQuestionDraft
   | MatchingQuestionDraft
   | SentenceOrderQuestionDraft
+  | SpeakingQuestionDraft
 
 export interface SavedAdminExercise {
   id: string
@@ -169,6 +180,15 @@ export function createEmptySentenceOrderQuestion(): SentenceOrderQuestionDraft {
   }
 }
 
+export function createEmptySpeakingQuestion(): SpeakingQuestionDraft {
+  return {
+    id: createLocalId('q-speak'),
+    type: 'speaking',
+    label: '',
+    promptNote: '',
+  }
+}
+
 export function validateExerciseBeforeSave(
   title: string,
   questions: ExerciseQuestionDraft[]
@@ -183,6 +203,12 @@ export function validateExerciseBeforeSave(
   for (let i = 0; i < questions.length; i += 1) {
     const q = questions[i]!
     const num = i + 1
+    if (q.type === 'speaking') {
+      if (!q.label.trim()) {
+        return `Câu ${num}: vui lòng nhập đề bài luyện nói.`
+      }
+      continue
+    }
     if (q.type === 'multiple_choice') {
       if (!q.label.trim()) {
         return `Câu ${num}: vui lòng nhập nội dung câu hỏi trắc nghiệm.`

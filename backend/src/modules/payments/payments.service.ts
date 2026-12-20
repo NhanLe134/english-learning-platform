@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { env } from '../../config/env.js'
 import { createSupabaseClient } from '../../config/supabase.js'
 import { buildSePayVietQrImageUrl, getSePayClient } from '../../config/sepay.js'
+import { ebooksService } from '../ebooks/ebooks.service.js'
 import { PaymentWebhookError } from './payments.errors.js'
 import { courseService } from '../courses/course.service.js'
 import {
@@ -298,6 +299,40 @@ export class PaymentService {
 
     const order = matchedOrders.values().next().value
     if (!order) {
+      // Fallback: check if this bank transfer matches an EBOOK<8-hex> order
+      // across code, content, and description fields (banks may wrap/concatenate text).
+      const ebookSearchText = [event.code, trimmedContent, event.description]
+        .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+        .join(' ')
+      if (/EBOOK[0-9A-F]{8}/i.test(ebookSearchText)) {
+        let ebookMatch
+        try {
+          ebookMatch = await ebooksService.confirmOrderFromBankTransfer(
+            ebookSearchText,
+            amount,
+            String(event.id)
+          )
+        } catch (err) {
+          if (
+            err instanceof Error &&
+            'status' in err &&
+            (err.status === 400 || err.status === 403 || err.status === 404 || err.status === 409 || err.status === 422)
+          ) {
+            throw new PaymentWebhookError(err.message, err.status)
+          }
+          throw err
+        }
+        if (ebookMatch.matched && ebookMatch.orderId) {
+          return {
+            orderId: ebookMatch.orderId,
+            status: 'paid',
+            amount: ebookMatch.amount ?? amount,
+            transferContent: ebookMatch.transferContent ?? trimmedContent,
+            providerTransactionId: String(event.id),
+            isNewlyPaid: ebookMatch.isNewlyPaid ?? true,
+          }
+        }
+      }
       logBankWebhookMatchingFailed(event, 'none', 'order_not_found')
       throw new PaymentWebhookError('No course order matches the bank transfer description.', 404)
     }

@@ -78,7 +78,7 @@ uploadsRouter.post(
 
 uploadsRouter.post(
   '/audio',
-  authorize('ADMIN', 'TEACHER'),
+  authorize('ADMIN', 'TEACHER', 'STUDENT'),
   runUploadSingleAudio,
   (req, res, next) => uploadsController.uploadAudio(req, res, next)
 )

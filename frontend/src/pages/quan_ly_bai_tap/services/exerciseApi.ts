@@ -201,11 +201,18 @@ export const exerciseApi = {
     exerciseId: string,
     questionId: string,
     accessToken: string | null,
-    refreshAccessToken: () => Promise<string>
+    refreshAccessToken: () => Promise<string>,
+    itemId?: string
   ): Promise<string> {
     const res = await authenticatedRequest<{ token: string; expires_in_seconds: number }>(
       `/${encodeURIComponent(exerciseId)}/questions/${encodeURIComponent(questionId)}/audio-stream-token`,
-      { method: 'POST' },
+      itemId
+        ? {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_id: itemId }),
+          }
+        : { method: 'POST' },
       accessToken,
       refreshAccessToken
     )

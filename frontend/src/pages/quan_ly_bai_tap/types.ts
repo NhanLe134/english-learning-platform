@@ -1,5 +1,10 @@
 export type ExerciseStatus = 'draft' | 'published' | 'archived'
-export type CourseExerciseQuestionType = 'multiple_choice' | 'fill_blank' | 'matching' | 'reorder'
+export type CourseExerciseQuestionType =
+  | 'multiple_choice'
+  | 'fill_blank'
+  | 'matching'
+  | 'reorder'
+  | 'speaking'
 export type ReorderSplitMode = 'word' | 'phrase'
 
 export interface MultipleChoiceQuestion {
@@ -70,11 +75,23 @@ export interface ReorderQuestion {
   audio_url?: string
 }
 
+export interface SpeakingQuestion {
+  id: string
+  sort_order: number
+  question_type: 'speaking'
+  content: string
+  points: number
+  image_url?: string
+  sample_audio_url?: string
+  prompt_note?: string
+}
+
 export type ExerciseQuestion =
   | MultipleChoiceQuestion
   | FillBlankQuestion
   | MatchingQuestion
   | ReorderQuestion
+  | SpeakingQuestion
 
 export interface CourseExerciseSummary {
   id: string
@@ -142,11 +159,21 @@ export interface ReorderQuestionInput {
   audio_url?: string
 }
 
+export interface SpeakingQuestionInput {
+  question_type: 'speaking'
+  content: string
+  points: number
+  image_url?: string
+  sample_audio_url?: string
+  prompt_note?: string
+}
+
 export type ExerciseQuestionInput =
   | MultipleChoiceQuestionInput
   | FillBlankQuestionInput
   | MatchingQuestionInput
   | ReorderQuestionInput
+  | SpeakingQuestionInput
 
 export interface SaveCourseExerciseInput {
   title: string
@@ -163,12 +190,14 @@ export interface ExerciseSubmissionAnswer {
   blank_answers?: string[]
   matching_pairs?: Record<string, string>
   ordered_tokens?: string[]
+  audio_url?: string
 }
 
 export interface ExerciseQuestionGradeResult {
   question_id: string
   question_type: CourseExerciseQuestionType
   is_correct: boolean
+  pending_review?: boolean
   earned_points: number
   max_points: number
   correct_indices?: number[]

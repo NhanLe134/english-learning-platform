@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../../auth/auth-context'
 import { uploadImageFile } from '../../../../services/uploadApi'
+import { DriveAwareAudioPlayer } from '../../components/DriveAwareAudioPlayer'
 import { createLocalId, type MatchingPairItem, type MatchingQuestionDraft } from '../types'
 
 interface MatchingQuestionFormProps {
@@ -320,7 +321,7 @@ export function MatchingQuestionForm({ question, onChange }: MatchingQuestionFor
         {/* Attached audio preview */}
         {audioUrl && (
           <div className="flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1.5">
-            <audio controls src={audioUrl} className="h-7 w-full max-w-[240px]" preload="none" />
+            <DriveAwareAudioPlayer audioUrl={audioUrl} className="h-7 w-full max-w-[240px]" />
             <button
               type="button"
               onClick={() => handleSetMedia(pair.id, side, 'audio', undefined)}

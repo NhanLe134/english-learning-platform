@@ -5,9 +5,12 @@ import ThemBaiGiangPage from './pages/them_bai_giang'
 import { QuanLyBaiGiangKhoaHocPage } from './pages/quan_ly_bai_giang'
 import { QuanLyBaiTapPage } from './pages/quan_ly_bai_tap'
 import { TaoBaiTapPage } from './pages/quan_ly_bai_tap/tao_bai_tap'
+import { GradingPage } from './pages/quan_ly_bai_tap/cham_bai/GradingPage'
 import { HomePage } from './pages/home/HomePage'
 import { AboutPage } from './pages/about/AboutPage'
 import { EbooksPage } from './pages/ebooks/EbooksPage'
+import { AdminEbooksPage } from './pages/ebooks/AdminEbooksPage'
+import { EbookReaderPage } from './pages/ebooks/EbookReaderPage'
 import { StudentEbookPage } from './pages/ebooks/StudentEbookPage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
@@ -232,6 +235,12 @@ function AppRoutes() {
     case '/admin/workshops':
       page = <QuanLyWorkshopPage />
       break
+    case '/admin/ebooks':
+      page = <AdminEbooksPage />
+      break
+    case '/ebooks/read':
+      page = <EbookReaderPage />
+      break
     case '/admin/courses':
       page = <CourseManagementPage />
       break
@@ -241,6 +250,10 @@ function AppRoutes() {
     case '/admin/exercises/new':
     case '/teacher/exercises/new':
       page = <TaoBaiTapPage />
+      break
+    case '/admin/grading':
+    case '/teacher/grading':
+      page = <GradingPage />
       break
     case '/admin/lessons':
       // Quản lý bài giảng của một khóa học (?courseId=...)

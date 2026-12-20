@@ -560,4 +560,50 @@ describe('ExercisesService', () => {
       assert.equal(q2.audio_url, undefined)
     }
   })
+
+  it('supports speaking questions with pending_review for teacher audio feedback', async () => {
+    const speakingExercise: CourseExerciseAdminDetail = {
+      ...makeSampleExercise(),
+      max_score: 10,
+      question_count: 1,
+      questions: [
+        {
+          id: 'q-speak-1',
+          sort_order: 1,
+          question_type: 'speaking',
+          content: 'Describe your favorite hobby.',
+          points: 10,
+          prompt_note: 'Speak for 1-2 minutes.',
+        },
+      ],
+    }
+
+    const service = new ExercisesService(
+      createFakeRepo({
+        findById: async () => speakingExercise,
+      })
+    )
+
+    const studentView = await service.getExerciseDetail(EXERCISE_ID, {
+      id: STUDENT_ID,
+      role: 'STUDENT',
+    })
+    assert.equal(studentView.questions.length, 1)
+    assert.equal(studentView.questions[0]?.question_type, 'speaking')
+
+    const submitResult = await service.submitCourseExercise(
+      EXERCISE_ID,
+      { id: STUDENT_ID, role: 'STUDENT' },
+      {
+        answers: [
+          {
+            question_id: 'q-speak-1',
+            audio_url: 'https://res.cloudinary.com/demo/video/upload/v1/speaking.webm',
+          },
+        ],
+      }
+    )
+
+    assert.equal(submitResult.results[0]?.pending_review, true)
+  })
 })

@@ -196,6 +196,16 @@ function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] 
         audio_url: q.audio_url,
       }
     }
+    if (q.question_type !== 'fill_blank') {
+      return {
+        localId: q.id || `fb-init-${idx}`,
+        question_type: 'fill_blank',
+        content: q.content,
+        points: String(q.points ?? 1),
+        case_sensitive: false,
+        blanks: [{ accepted_answers: [], draftInput: '' }],
+      }
+    }
     const blanks = (q.blanks && q.blanks.length > 0 ? q.blanks : [{ accepted_answers: [] }]).map(
       (b) => ({
         accepted_answers: [...b.accepted_answers],

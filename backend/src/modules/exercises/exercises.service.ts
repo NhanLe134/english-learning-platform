@@ -166,6 +166,18 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         right_items: rightItems,
       }
     }
+    if (question.question_type === 'speaking') {
+      return {
+        id: question.id,
+        sort_order: question.sort_order,
+        question_type: 'speaking',
+        content: question.content,
+        points: question.points,
+        ...(question.image_url ? { image_url: question.image_url } : {}),
+        ...(question.sample_audio_url ? { sample_audio_url: question.sample_audio_url } : {}),
+        ...(question.prompt_note ? { prompt_note: question.prompt_note } : {}),
+      }
+    }
     const tokensWithId = question.correct_tokens.map((text, idx) => ({
       id: `${question.id}-tok-${idx}`,
       text,
@@ -475,8 +487,34 @@ export class ExercisesService {
       }
     }
 
+    if (questionType === 'speaking') {
+      const imageUrl = normalizeMediaUrl(
+        item.image_url,
+        'image',
+        `Câu hỏi ${index + 1} (ảnh đề bài nói)`
+      )
+      const sampleAudioUrl = normalizeMediaUrl(
+        item.sample_audio_url,
+        'audio',
+        `Câu hỏi ${index + 1} (audio mẫu)`
+      )
+      const promptNote =
+        typeof item.prompt_note === 'string' && item.prompt_note.trim()
+          ? item.prompt_note.trim()
+          : undefined
+
+      return {
+        question_type: 'speaking',
+        content,
+        points,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(sampleAudioUrl ? { sample_audio_url: sampleAudioUrl } : {}),
+        ...(promptNote ? { prompt_note: promptNote } : {}),
+      }
+    }
+
     throw new ExerciseRequestError(
-      `Câu hỏi ${index + 1}: chỉ hỗ trợ dạng 'multiple_choice', 'fill_blank', 'matching' hoặc 'reorder'.`,
+      `Câu hỏi ${index + 1}: dạng câu hỏi không được hỗ trợ.`,
       400
     )
   }
@@ -775,6 +813,17 @@ export class ExercisesService {
           earned_points: questionEarned,
           max_points: perQuestionPoints,
         })
+      } else if (question.question_type === 'speaking') {
+        const audioUrl = typeof given?.audio_url === 'string' ? given.audio_url.trim() : ''
+        storedAnswerPayloads.set(question.id, { audio_url: audioUrl })
+        results.push({
+          question_id: question.id,
+          question_type: 'speaking',
+          is_correct: false,
+          pending_review: true,
+          earned_points: 0,
+          max_points: perQuestionPoints,
+        })
       } else {
         const rawOrdered = Array.isArray(given?.ordered_tokens)
           ? given.ordered_tokens.map((val) => String(val ?? '').trim()).filter(Boolean)
@@ -964,7 +1013,8 @@ export class ExercisesService {
   async createQuestionAudioStreamToken(
     exerciseId: string,
     questionId: string,
-    user: AuthenticatedExerciseUser
+    user: AuthenticatedExerciseUser,
+    itemId?: string
   ): Promise<{ token: string; expiresInSeconds: number }> {
     const validExerciseId = this.assertUuid(exerciseId, 'Mã bài tập')
     const validQuestionId = this.assertUuid(questionId, 'Mã câu hỏi')
@@ -979,11 +1029,24 @@ export class ExercisesService {
     }
 
     const question = detail.questions.find((q) => q.id === validQuestionId)
-    if (!question || question.question_type !== 'multiple_choice' || !question.audio_url) {
+    let rawAudioUrl: string | undefined
+    if (
+      question &&
+      (question.question_type === 'multiple_choice' || question.question_type === 'reorder')
+    ) {
+      rawAudioUrl = question.audio_url
+    } else if (question?.question_type === 'speaking') {
+      rawAudioUrl = question.sample_audio_url
+    } else if (question?.question_type === 'matching' && itemId) {
+      const pair = question.pairs.find((p) => p.id === itemId || p.right_id === itemId)
+      rawAudioUrl = pair ? (pair.id === itemId ? pair.left_audio_url : pair.right_audio_url) : undefined
+    }
+
+    if (!rawAudioUrl) {
       throw new ExerciseRequestError('Câu hỏi này chưa có tệp âm thanh.', 404)
     }
 
-    const driveFileId = extractGoogleDriveFileId(question.audio_url)
+    const driveFileId = extractGoogleDriveFileId(rawAudioUrl)
     if (!driveFileId) {
       throw new ExerciseRequestError('Câu hỏi này không sử dụng liên kết Google Drive.', 400)
     }
