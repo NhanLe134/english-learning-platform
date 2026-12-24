@@ -545,7 +545,7 @@ export function TaoBaiTapPage() {
                 Chọn dạng câu hỏi cần tạo
               </h2>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {QUESTION_TYPE_OPTIONS.map((opt) => {
                   const isSelected = opt.implemented && selectedType === opt.type
 
@@ -801,14 +801,30 @@ export function TaoBaiTapPage() {
                       ? 'Thêm câu hỏi trắc nghiệm'
                       : selectedType === 'fill_blank'
                         ? 'Thêm câu hỏi điền từ'
-                        : 'Thêm câu hỏi nối cặp'}
+                        : selectedType === 'speaking'
+                          ? 'Thêm câu hỏi Speaking'
+                          : 'Thêm câu hỏi nối cặp'}
                   </span>
                 </button>
               </section>
             )}
 
             {/* Bottom Submit Action Bar */}
-            <div className="flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-6 py-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-6 py-4 shadow-2xs">
+              <div className="min-w-0 flex-1">
+                {formError && (
+                  <p role="alert" className="flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                    <AlertCircle className="size-4 shrink-0" />
+                    <span>{formError}</span>
+                  </p>
+                )}
+                {!formError && formSuccess && (
+                  <p role="status" className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="size-4 shrink-0" />
+                    <span>{formSuccess}</span>
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={saving}

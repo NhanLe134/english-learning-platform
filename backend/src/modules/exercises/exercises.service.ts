@@ -815,15 +815,49 @@ export class ExercisesService {
         })
       } else if (question.question_type === 'speaking') {
         const audioUrl = typeof given?.audio_url === 'string' ? given.audio_url.trim() : ''
-        storedAnswerPayloads.set(question.id, { audio_url: audioUrl })
-        results.push({
-          question_id: question.id,
-          question_type: 'speaking',
-          is_correct: false,
-          pending_review: true,
-          earned_points: 0,
-          max_points: perQuestionPoints,
+        const transcript = typeof given?.transcript === 'string' ? given.transcript.trim() : ''
+        storedAnswerPayloads.set(question.id, {
+          audio_url: audioUrl,
+          ...(transcript ? { transcript } : {}),
         })
+
+        if (transcript) {
+          const expectedWords = question.content
+            .toLowerCase()
+            .replace(/[^a-z0-9'\s]/gi, ' ')
+            .split(/\s+/)
+            .filter(Boolean)
+          const spokenSet = new Set(
+            transcript
+              .toLowerCase()
+              .replace(/[^a-z0-9'\s]/gi, ' ')
+              .split(/\s+/)
+              .filter(Boolean)
+          )
+          const matchedCount = expectedWords.filter((w) => spokenSet.has(w)).length
+          const scorePercent =
+            expectedWords.length > 0 ? Math.round((matchedCount / expectedWords.length) * 100) : 0
+          const earnedPoints = Math.round((scorePercent / 100) * perQuestionPoints * 100) / 100
+          const isCorrect = scorePercent >= 70
+          if (isCorrect) correctCount += 1
+          results.push({
+            question_id: question.id,
+            question_type: 'speaking',
+            is_correct: isCorrect,
+            pending_review: false,
+            earned_points: earnedPoints,
+            max_points: perQuestionPoints,
+          })
+        } else {
+          results.push({
+            question_id: question.id,
+            question_type: 'speaking',
+            is_correct: false,
+            pending_review: true,
+            earned_points: 0,
+            max_points: perQuestionPoints,
+          })
+        }
       } else {
         const rawOrdered = Array.isArray(given?.ordered_tokens)
           ? given.ordered_tokens.map((val) => String(val ?? '').trim()).filter(Boolean)

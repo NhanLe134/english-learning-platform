@@ -1,8 +1,11 @@
+import dns from 'node:dns'
 import { app } from './app.js'
 import { env } from './config/env.js'
 import { paymentConfirmationEmailService } from './modules/payments/payment-confirmation-email.service.js'
 import { workshopEmailService } from './modules/workshops/workshop-email.service.js'
 import { khoiDongTienTrinhDonDepTuDong } from './modules/daily-word/daily-word.service.js'
+
+dns.setDefaultResultOrder('ipv4first')
 
 app.listen(env.port, () => {
   console.log(`API server listening on port ${env.port}`)

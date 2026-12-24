@@ -21,6 +21,7 @@ import type {
 } from '../types'
 import { MatchingQuestionForm } from '../tao_bai_tap/components/MatchingQuestionForm'
 import { SentenceOrderQuestionForm } from '../tao_bai_tap/components/SentenceOrderQuestionForm'
+import { SpeakingQuestionForm } from '../tao_bai_tap/components/SpeakingQuestionForm'
 import { MultipleChoiceMediaEditor } from './MultipleChoiceMediaEditor'
 import {
   createLocalId,
@@ -82,11 +83,22 @@ interface DraftReorderQuestion {
   audio_url?: string
 }
 
+interface DraftSpeakingQuestion {
+  localId: string
+  question_type: 'speaking'
+  content: string
+  points: string
+  image_url?: string
+  sample_audio_url?: string
+  prompt_note: string
+}
+
 type DraftQuestion =
   | DraftMultipleChoiceQuestion
   | DraftFillBlankQuestion
   | DraftMatchingQuestion
   | DraftReorderQuestion
+  | DraftSpeakingQuestion
 
 function createEmptyMcQuestion(seed: number): DraftMultipleChoiceQuestion {
   return {
@@ -133,6 +145,16 @@ function createEmptyReorderDraft(seed: number): DraftReorderQuestion {
     sentence: '',
     split_mode: 'word',
     shuffled_tokens: [],
+  }
+}
+
+function createEmptySpeakingDraft(seed: number): DraftSpeakingQuestion {
+  return {
+    localId: `sp-${Date.now()}-${seed}`,
+    question_type: 'speaking',
+    content: '',
+    points: '1',
+    prompt_note: '',
   }
 }
 
@@ -196,14 +218,15 @@ function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] 
         audio_url: q.audio_url,
       }
     }
-    if (q.question_type !== 'fill_blank') {
+    if (q.question_type === 'speaking') {
       return {
-        localId: q.id || `fb-init-${idx}`,
-        question_type: 'fill_blank',
+        localId: q.id || `sp-init-${idx}`,
+        question_type: 'speaking',
         content: q.content,
         points: String(q.points ?? 1),
-        case_sensitive: false,
-        blanks: [{ accepted_answers: [], draftInput: '' }],
+        image_url: q.image_url,
+        sample_audio_url: q.sample_audio_url,
+        prompt_note: q.prompt_note ?? '',
       }
     }
     const blanks = (q.blanks && q.blanks.length > 0 ? q.blanks : [{ accepted_answers: [] }]).map(
@@ -293,7 +316,9 @@ export function ExerciseEditorDrawer({
             ? createEmptyFillBlankQuestion(seed)
             : type === 'matching'
               ? createEmptyMatchingDraft(seed)
-              : createEmptyReorderDraft(seed)
+              : type === 'speaking'
+                ? createEmptySpeakingDraft(seed)
+                : createEmptyReorderDraft(seed)
       pendingScrollIdRef.current = nextQuestion.localId
       return [...prev, nextQuestion]
     })
@@ -341,6 +366,15 @@ export function ExerciseEditorDrawer({
             sentence: '',
             split_mode: 'word',
             shuffled_tokens: [],
+          }
+        }
+        if (nextType === 'speaking') {
+          return {
+            localId: q.localId,
+            question_type: 'speaking',
+            content: q.content,
+            points: q.points,
+            prompt_note: '',
           }
         }
         const blankMatches = (q.content.match(/___/g) ?? []).length
@@ -495,6 +529,19 @@ export function ExerciseEditorDrawer({
             ...(p.rightAudioUrl?.trim() ? { right_audio_url: p.rightAudioUrl.trim() } : {}),
           })),
         })
+      } else if (q.question_type === 'speaking') {
+        if (!q.content.trim()) {
+          setValidationError(`Câu hỏi ${i + 1}: vui lòng nhập đề bài / câu hỏi Speaking.`)
+          return
+        }
+        normalizedQuestions.push({
+          question_type: 'speaking',
+          content: q.content.trim(),
+          points,
+          ...(q.image_url?.trim() ? { image_url: q.image_url.trim() } : {}),
+          ...(q.sample_audio_url?.trim() ? { sample_audio_url: q.sample_audio_url.trim() } : {}),
+          ...(q.prompt_note.trim() ? { prompt_note: q.prompt_note.trim() } : {}),
+        })
       } else {
         const tokens = splitSentenceTokens(q.sentence, q.split_mode)
         if (tokens.length < 2) {
@@ -570,7 +617,7 @@ export function ExerciseEditorDrawer({
                 {isEdit ? 'Chỉnh sửa bài tập khóa học' : 'Tạo bài tập mới cho khóa học'}
               </h2>
               <p className="mt-0.5 text-xs text-ink-500">
-                Hỗ trợ trắc nghiệm, điền từ vào chỗ trống, nối cặp và sắp xếp câu.
+                Hỗ trợ trắc nghiệm, điền từ vào chỗ trống, nối cặp, sắp xếp câu và speaking (nói).
               </p>
             </div>
           </div>
@@ -723,6 +770,14 @@ export function ExerciseEditorDrawer({
                       >
                         Sắp xếp câu
                       </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => addQuestion('speaking')}
+                        className="block w-full whitespace-nowrap px-3.5 py-2 text-left text-xs font-semibold text-ink-800 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
+                      >
+                        Speaking (Nói)
+                      </button>
                     </div>
                   )}
                 </div>
@@ -762,6 +817,7 @@ export function ExerciseEditorDrawer({
                           <option value="fill_blank">Điền từ vào chỗ trống</option>
                           <option value="matching">Nối cặp</option>
                           <option value="reorder">Sắp xếp câu</option>
+                          <option value="speaking">Speaking (Nói)</option>
                         </select>
                         <ChevronDown
                           className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-400"
@@ -879,6 +935,29 @@ export function ExerciseEditorDrawer({
                                 shuffled_tokens: updated.shuffledTokens,
                                 image_url: updated.imageUrl,
                                 audio_url: updated.audioUrl,
+                              }
+                            : q
+                        )
+                      }
+                    />
+                  ) : question.question_type === 'speaking' ? (
+                    <SpeakingQuestionForm
+                      question={{
+                        id: question.localId,
+                        type: 'speaking',
+                        label: question.content,
+                        imageUrl: question.image_url,
+                        sampleAudioUrl: question.sample_audio_url,
+                        promptNote: question.prompt_note,
+                      }}
+                      onChange={(updated) =>
+                        updateQuestion(question.localId, (q) =>
+                          q.question_type === 'speaking'
+                            ? {
+                                ...q,
+                                image_url: updated.imageUrl,
+                                sample_audio_url: updated.sampleAudioUrl,
+                                prompt_note: updated.promptNote,
                               }
                             : q
                         )
@@ -1194,17 +1273,27 @@ export function ExerciseEditorDrawer({
                       ? 'Điền từ vào chỗ trống'
                       : latestQuestionType === 'matching'
                         ? 'Nối cặp'
-                        : 'Sắp xếp câu'}
+                        : latestQuestionType === 'speaking'
+                          ? 'Speaking (Nói)'
+                          : 'Sắp xếp câu'}
                   )
                 </span>
               </button>
             </section>
           </div>
 
-          <footer className="flex items-center justify-between gap-3 border-t border-slate-100 px-7 py-4">
-            <span className="text-xs text-ink-500">
-              {questions.length} câu hỏi · Tổng {totalPoints} điểm
-            </span>
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-7 py-4">
+            <div className="min-w-0 flex-1">
+              {validationError ? (
+                <p role="alert" className="text-xs font-semibold text-rose-600">
+                  {validationError}
+                </p>
+              ) : (
+                <span className="text-xs text-ink-500">
+                  {questions.length} câu hỏi · Tổng {totalPoints} điểm
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"

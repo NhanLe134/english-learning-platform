@@ -34,6 +34,7 @@ interface EbookOtpChallenge {
 }
 
 const otpChallenges = new Map<string, EbookOtpChallenge>()
+const processingOrderIds = new Set<string>()
 
 function hashOtpCode(code: string): string {
   return createHash('sha256').update(code).digest('hex')
@@ -536,6 +537,7 @@ export class EbooksService {
   ): Promise<{
     order_id: string
     status: string
+    is_processing: boolean
     amount: number
     reader_url: string | null
   }> {
@@ -550,6 +552,7 @@ export class EbooksService {
     return {
       order_id: order.id,
       status: order.status,
+      is_processing: order.status !== 'paid' && processingOrderIds.has(order.id),
       amount: order.amount,
       reader_url: order.status === 'paid' ? buildReaderUrl(order.ebook_id, email) : null,
     }
@@ -642,14 +645,19 @@ export class EbooksService {
         isNewlyPaid: false,
       }
     }
-    const confirmed = await this.confirmOrder(order.id, providerTransactionId)
-    return {
-      matched: true,
-      orderId: confirmed.order.id,
-      amount: confirmed.order.amount,
-      transferContent: normalizedCode,
-      emailSent: confirmed.email_sent,
-      isNewlyPaid: true,
+    processingOrderIds.add(order.id)
+    try {
+      const confirmed = await this.confirmOrder(order.id, providerTransactionId)
+      return {
+        matched: true,
+        orderId: confirmed.order.id,
+        amount: confirmed.order.amount,
+        transferContent: normalizedCode,
+        emailSent: confirmed.email_sent,
+        isNewlyPaid: true,
+      }
+    } finally {
+      processingOrderIds.delete(order.id)
     }
   }
 

@@ -36,6 +36,7 @@ export function StudentEbookPage() {
   const [submitting, setSubmitting] = useState(false)
   const [claimResult, setClaimResult] = useState<ClaimEbookResult | null>(null)
   const [isPaidConfirmed, setIsPaidConfirmed] = useState(false)
+  const [isPaymentProcessing, setIsPaymentProcessing] = useState(false)
   const [paidConfirmedUrl, setPaidConfirmedUrl] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
@@ -80,22 +81,26 @@ export function StudentEbookPage() {
     const poll = async () => {
       try {
         const next = await ebookApi.getOrderStatus(orderId, statusToken)
-        if (!cancelled && next.status === 'paid') {
+        if (cancelled) return
+        if (next.status === 'paid') {
+          setIsPaymentProcessing(false)
           setIsPaidConfirmed(true)
           setPaidConfirmedUrl(next.reader_url)
           void loadData()
+        } else if (next.is_processing) {
+          setIsPaymentProcessing(true)
         }
       } catch {
         // Keep polling; a transient error should not break the payment screen.
       }
     }
     void poll()
-    const timer = window.setInterval(() => void poll(), 4000)
+    const timer = window.setInterval(() => void poll(), isPaymentProcessing ? 1500 : 2500)
     return () => {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [claimResult, isPaidConfirmed, loadData])
+  }, [claimResult, isPaidConfirmed, isPaymentProcessing, loadData])
 
   const ownedIds = new Set(owned.map((item) => item.id))
 
@@ -110,6 +115,7 @@ export function StudentEbookPage() {
     setOtpCode('')
     setClaimResult(null)
     setIsPaidConfirmed(false)
+    setIsPaymentProcessing(false)
     setPaidConfirmedUrl(null)
     setError(null)
   }
@@ -337,7 +343,7 @@ export function StudentEbookPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-xs">
           <div
             className={`max-h-[calc(100dvh-2rem)] w-full space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl transition-[max-width] sm:p-8 ${
-              claimResult?.requires_payment && !isPaidConfirmed
+              claimResult?.requires_payment && !isPaidConfirmed && !isPaymentProcessing
                 ? 'max-w-lg sm:max-w-2xl'
                 : 'max-w-lg'
             }`}
@@ -361,29 +367,55 @@ export function StudentEbookPage() {
             </div>
 
             {claimResult ? (
-              claimResult.requires_payment && isPaidConfirmed ? (
+              claimResult.requires_payment && (isPaidConfirmed || isPaymentProcessing) ? (
                 <div className="space-y-4">
-                  <div className="rounded-xl bg-emerald-50 p-5 text-center">
-                    <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
-                    <p className="mt-2 text-base font-bold text-emerald-800">
-                      Thanh toán thành công!
-                    </p>
-                    <p className="mt-1 text-sm text-emerald-700">
-                      Cảm ơn bạn đã mua Ebook <strong>{selectedEbook.title}</strong>. Link đọc trực
-                      tuyến đã được gửi tới <strong>{email}</strong>. Nếu không thấy, hãy kiểm tra
-                      thư mục Spam/Quảng cáo.
-                    </p>
-                  </div>
-                  {paidConfirmedUrl && (
-                    <a
-                      href={paidConfirmedUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C8102E] py-3 text-sm font-bold text-white hover:bg-[#A60D26]"
-                    >
-                      <ExternalLink className="size-4" />
-                      Mở đọc / Tải Ebook ngay
-                    </a>
+                  {isPaidConfirmed ? (
+                    <>
+                      <div className="rounded-xl bg-emerald-50 p-5 text-center">
+                        <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
+                        <p className="mt-2 text-base font-bold text-emerald-800">
+                          Thanh toán thành công!
+                        </p>
+                        <p className="mt-1 text-sm text-emerald-700">
+                          Cảm ơn bạn đã mua Ebook <strong>{selectedEbook.title}</strong>. Link đọc
+                          trực tuyến đã được gửi tới <strong>{email}</strong>. Nếu không thấy, hãy
+                          kiểm tra thư mục Spam/Quảng cáo.
+                        </p>
+                      </div>
+                      {paidConfirmedUrl && (
+                        <a
+                          href={paidConfirmedUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C8102E] py-3 text-sm font-bold text-white hover:bg-[#A60D26]"
+                        >
+                          <ExternalLink className="size-4" />
+                          Mở đọc / Tải Ebook ngay
+                        </a>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="rounded-xl bg-amber-50 p-5 text-center">
+                        <LoaderCircle className="mx-auto size-10 animate-spin text-amber-600" />
+                        <p className="mt-2 text-base font-bold text-amber-900">
+                          Đang chờ xác nhận thanh toán…
+                        </p>
+                        <p className="mt-1 text-sm text-amber-800">
+                          Hệ thống đã nhận phản hồi từ ngân hàng cho Ebook{' '}
+                          <strong>{selectedEbook.title}</strong> và đang hoàn tất ghi nhận đơn
+                          hàng. Vui lòng đợi trong giây lát…
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 text-sm font-bold text-white opacity-90"
+                      >
+                        <LoaderCircle className="size-4 animate-spin" />
+                        Đang xác nhận…
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"

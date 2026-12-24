@@ -320,7 +320,13 @@ export const ebookApi = {
   async getOrderStatus(
     orderId: string,
     token: string
-  ): Promise<{ order_id: string; status: string; amount: number; reader_url: string | null }> {
+  ): Promise<{
+    order_id: string
+    status: string
+    is_processing?: boolean
+    amount: number
+    reader_url: string | null
+  }> {
     const res = await fetch(
       `${API_BASE_URL}/ebooks/orders/${encodeURIComponent(orderId)}/status?token=${encodeURIComponent(token)}`,
       { cache: 'no-store' }
@@ -328,6 +334,7 @@ export const ebookApi = {
     const json = (await res.json()) as ApiResponse<{
       order_id: string
       status: string
+      is_processing?: boolean
       amount: number
       reader_url: string | null
     }>
