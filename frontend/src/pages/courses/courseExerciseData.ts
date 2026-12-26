@@ -2,6 +2,7 @@ import type {
   CourseExerciseDetail,
   CourseExerciseSummary,
   ExerciseQuestion as ApiExerciseQuestion,
+  ExerciseSection,
   ExerciseSubmissionAnswer,
   SubmitExerciseResult,
 } from '../quan_ly_bai_tap/types'
@@ -12,6 +13,7 @@ export type CourseExerciseQuestionType =
   | 'matching'
   | 'word_order'
   | 'speaking'
+  | 'writing'
 
 interface BaseExerciseQuestion {
   id: string
@@ -36,6 +38,8 @@ export interface MultipleChoiceQuestion extends BaseExerciseQuestion {
   audioUrl?: string
   multiSelect: boolean
   options: MultipleChoiceOption[]
+  /** Thuộc phần Listening/Reading nào (nếu có) */
+  sectionId?: string
 }
 
 export interface FillBlankPart {
@@ -50,6 +54,8 @@ export interface FillBlankQuestion extends BaseExerciseQuestion {
   parts: FillBlankPart[]
   blankIds: string[]
   vocabularyHints: string[]
+  audioUrl?: string
+  sectionId?: string
 }
 
 export interface MatchingItem {
@@ -89,12 +95,20 @@ export interface SpeakingQuestion extends BaseExerciseQuestion {
   promptNote?: string
 }
 
+export interface WritingQuestion extends BaseExerciseQuestion {
+  type: 'writing'
+  imageUrl?: string
+  wordLimitMin?: number
+  wordLimitMax?: number
+}
+
 export type CourseExerciseQuestion =
   | MultipleChoiceQuestion
   | FillBlankQuestion
   | MatchingQuestion
   | WordOrderQuestion
   | SpeakingQuestion
+  | WritingQuestion
 
 export type QuestionAnswerValue =
   | string[] // multiple_choice (selected option ids) or word_order (selected token ids)
@@ -115,6 +129,11 @@ export interface CourseExerciseSet {
   description: string
   maxScore: number
   completed?: boolean
+  timeLimitMinutes?: number | null
+  dueDate?: string | null
+  audioUrl?: string | null
+  readingPassage?: string | null
+  sections: ExerciseSection[]
   questions: CourseExerciseQuestion[]
 }
 
@@ -128,6 +147,14 @@ export interface GradedQuestionResult {
   earnedPoints: number
   maxPoints: number
   hint: string
+  /** Đáp án đúng tiếng Anh (hiển thị khi xem lại bài sau khi nộp) */
+  correctAnswerEn?: string
+  /** Bản dịch tiếng Việt của đáp án đúng */
+  correctAnswerVn?: string
+  /** Audio của câu hỏi để nghe lại khi xem lại bài (Listening) */
+  audioUrl?: string
+  /** Số từ bài viết (writing) */
+  wordCount?: number
 }
 
 export interface GradedExerciseSummary {
@@ -146,6 +173,7 @@ export const COURSE_EXERCISE_TYPE_LABELS: Record<CourseExerciseQuestionType, str
   matching: 'Nối từ / câu',
   word_order: 'Sắp xếp từ thành câu',
   speaking: 'Luyện nói (Speaking)',
+  writing: 'Viết (Writing)',
 }
 
 function optionLetter(index: number): string {
@@ -195,6 +223,7 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
       points: Number(q.points) || 10,
       ...(q.image_url ? { imageUrl: q.image_url } : {}),
       ...(q.audio_url ? { audioUrl: q.audio_url } : {}),
+      ...(q.section_id ? { sectionId: q.section_id } : {}),
       multiSelect: Boolean(q.allow_multiple),
       options: (q.options ?? []).map((text, idx) => ({
         id: String(idx),
@@ -217,6 +246,8 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
       parts,
       blankIds,
       vocabularyHints: [],
+      ...(q.audio_url ? { audioUrl: q.audio_url } : {}),
+      ...(q.section_id ? { sectionId: q.section_id } : {}),
       hint: 'Gợi ý: Kiểm tra chính tả, loại từ và ngữ pháp phù hợp với ngữ cảnh của câu.',
     }
   }
@@ -300,7 +331,48 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
     }
   }
 
+  if (q.question_type === 'writing') {
+    return {
+      id: q.id,
+      type: 'writing',
+      prompt: q.content || 'Viết bài tiếng Anh theo đề bài:',
+      points: Number(q.points) || 10,
+      imageUrl: q.image_url,
+      wordLimitMin: q.word_limit_min,
+      wordLimitMax: q.word_limit_max,
+      hint: 'Viết bài hoàn chỉnh bằng tiếng Anh. Giáo viên sẽ chấm điểm và nhận xét bài của bạn.',
+    }
+  }
+
   return null
+}
+
+/**
+ * Danh sách phần Listening/Reading của bài tập.
+ * Bài cũ (chỉ có audio_url / reading_passage ở mức bài tập) được chuyển thành 1 phần tương ứng
+ * để phía học viên render thống nhất theo sections.
+ */
+function mapExerciseSections(summary: CourseExerciseSummary): ExerciseSection[] {
+  const fromApi = summary.sections ?? []
+  if (fromApi.length > 0) return fromApi
+  const legacy: ExerciseSection[] = []
+  if (summary.audio_url) {
+    legacy.push({
+      id: 'legacy-listening',
+      kind: 'listening',
+      title: 'Phần Listening',
+      audio_url: summary.audio_url,
+    })
+  }
+  if (summary.reading_passage) {
+    legacy.push({
+      id: 'legacy-reading',
+      kind: 'reading',
+      title: 'Phần Reading',
+      reading_passage: summary.reading_passage,
+    })
+  }
+  return legacy
 }
 
 export function mapApiExerciseSummary(summary: CourseExerciseSummary, index: number): CourseExerciseSet {
@@ -312,6 +384,11 @@ export function mapApiExerciseSummary(summary: CourseExerciseSummary, index: num
     description: summary.description || 'Hoàn thành tất cả các câu hỏi dưới đây và nhấn Nộp bài để xem kết quả.',
     maxScore: 10,
     completed: Boolean(summary.completed),
+    timeLimitMinutes: summary.time_limit_minutes,
+    dueDate: summary.due_date,
+    audioUrl: summary.audio_url ?? null,
+    readingPassage: summary.reading_passage ?? null,
+    sections: mapExerciseSections(summary),
     questions: [],
   }
 }
@@ -331,6 +408,11 @@ export function mapApiExerciseDetailToSet(
     subtitle: `${mappedQuestions.length} câu hỏi • 10 điểm`,
     description: detail.description || 'Hoàn thành tất cả các câu hỏi dưới đây và nhấn Nộp bài để xem kết quả.',
     maxScore: 10,
+    timeLimitMinutes: detail.time_limit_minutes,
+    dueDate: detail.due_date,
+    audioUrl: detail.audio_url ?? null,
+    readingPassage: detail.reading_passage ?? null,
+    sections: mapExerciseSections(detail),
     questions: mappedQuestions,
   }
 }
@@ -377,6 +459,14 @@ export function buildApiSubmissionAnswers(
       }
     }
 
+    if (q.type === 'writing') {
+      const map = raw && !Array.isArray(raw) ? raw : {}
+      return {
+        question_id: q.id,
+        text_content: map.textContent ?? '',
+      }
+    }
+
     const tokenMap = new Map(q.tokens.map((t) => [t.id, t.text]))
     const orderedTokens = Array.isArray(raw)
       ? raw.map((id) => tokenMap.get(id) ?? '').filter(Boolean)
@@ -395,6 +485,32 @@ export function mapSubmitResultToSummary(
   const resultMap = new Map(apiResult.results.map((r) => [r.question_id, r]))
   const results: GradedQuestionResult[] = questions.map((question, idx) => {
     const serverRes = resultMap.get(question.id)
+
+    // Dựng nội dung đáp án đúng (Anh – Việt) để học viên xem lại sau khi nộp
+    let correctAnswerEn: string | undefined
+    let correctAnswerVn: string | undefined
+    if (serverRes) {
+      if (question.type === 'multiple_choice' && serverRes.correct_indices) {
+        correctAnswerEn = serverRes.correct_indices
+          .map((idx) => question.options[idx]?.text ?? '')
+          .filter(Boolean)
+          .join(', ')
+        if (serverRes.correct_answer_translation) {
+          correctAnswerVn = serverRes.correct_answer_translation
+        }
+      } else if (question.type === 'fill_blank' && serverRes.accepted_answers_per_blank) {
+        correctAnswerEn = serverRes.accepted_answers_per_blank
+          .map((answers) => answers.join(' / '))
+          .join(' | ')
+        const translations = serverRes.accepted_answer_translations_per_blank
+        if (translations && translations.some((t) => t.some((item) => item))) {
+          correctAnswerVn = translations
+            .map((items) => items.filter(Boolean).join(' / ') || '—')
+            .join(' | ')
+        }
+      }
+    }
+
     return {
       questionId: question.id,
       questionNumber: idx + 1,
@@ -405,6 +521,10 @@ export function mapSubmitResultToSummary(
       earnedPoints: Number(serverRes?.earned_points ?? 0),
       maxPoints: Number(serverRes?.max_points ?? question.points),
       hint: question.hint,
+      ...(correctAnswerEn ? { correctAnswerEn } : {}),
+      ...(correctAnswerVn ? { correctAnswerVn } : {}),
+      ...('audioUrl' in question && question.audioUrl ? { audioUrl: question.audioUrl } : {}),
+      ...(serverRes?.word_count !== undefined ? { wordCount: serverRes.word_count } : {}),
     }
   })
 
@@ -444,6 +564,10 @@ export function isQuestionAnswered(
   if (question.type === 'speaking') {
     if (Array.isArray(value)) return false
     return Boolean((value.audioUrl ?? '').trim())
+  }
+  if (question.type === 'writing') {
+    if (Array.isArray(value)) return false
+    return (value.textContent ?? '').trim().length > 0
   }
   return false
 }

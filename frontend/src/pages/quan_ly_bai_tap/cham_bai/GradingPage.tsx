@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   LoaderCircle,
+  RefreshCw,
   RotateCcw,
   X,
 } from 'lucide-react'
@@ -13,16 +14,28 @@ import { courseApi } from '../../courses/services/courseApi'
 import type { Course } from '../../courses/types'
 import { Sidebar } from '../../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../../quan_ly_nguoi_dung/components/TopHeader'
+import '../../quan_ly_nguoi_dung/quan_ly_nguoi_dung.css'
+import { btnPrimary, btnSecondary, chip, labelClass } from '../../quan_ly_workshop/ui'
 import { DriveAwareAudioPlayer } from '../components/DriveAwareAudioPlayer'
 import { exerciseApi } from '../services/exerciseApi'
 import type { CourseExerciseSummary } from '../types'
 import {
   gradingApi,
   type ExerciseGradingOverview,
+  type GradingQueueItem,
   type StudentExerciseStatus,
   type StudentOverviewRow,
   type StudentSubmissionDetail,
 } from './gradingApi'
+
+// Style dùng chung với trang Quản lý workshop
+const selectClass =
+  'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-ink-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100'
+
+const tableHeadClass =
+  'border-y border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-ink-500'
+
+const tableBodyClass = 'divide-y divide-slate-100 border-b border-slate-200'
 
 const STATUS_LABELS: Record<'all' | StudentExerciseStatus, string> = {
   all: 'Tất cả',
@@ -43,12 +56,29 @@ const STATUS_BADGE: Record<StudentExerciseStatus, string> = {
   revision_requested: 'bg-rose-50 text-rose-700',
 }
 
+// Trạng thái bài nộp (submissions.status) hiển thị tiếng Việt
+const SUBMISSION_STATUS_LABELS: Record<string, string> = {
+  draft: 'Nháp',
+  pending_review: 'Chờ chấm',
+  graded: 'Đã chấm',
+  revision_requested: 'Yêu cầu làm lại',
+}
+
+function readGradingQueryParams(): { courseId: string; exerciseId: string } {
+  const params = new URLSearchParams(window.location.search)
+  return {
+    courseId: params.get('courseId') ?? '',
+    exerciseId: params.get('exerciseId') ?? '',
+  }
+}
+
 export function GradingPage() {
   const { accessToken, refreshSession } = useAuth()
+  const initialQuery = readGradingQueryParams()
   const [courses, setCourses] = useState<Course[]>([])
-  const [selectedCourseId, setSelectedCourseId] = useState('')
+  const [selectedCourseId, setSelectedCourseId] = useState(initialQuery.courseId)
   const [exercises, setExercises] = useState<CourseExerciseSummary[]>([])
-  const [selectedExerciseId, setSelectedExerciseId] = useState('')
+  const [selectedExerciseId, setSelectedExerciseId] = useState(initialQuery.exerciseId)
   const [overview, setOverview] = useState<ExerciseGradingOverview | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | StudentExerciseStatus>('all')
   const [loading, setLoading] = useState(false)
@@ -62,7 +92,37 @@ export function GradingPage() {
     Record<string, { score: string; feedback: string; saving?: boolean }>
   >({})
 
+  // Tab chính: hàng chờ chấm tổng hợp (mặc định) / thống kê theo bài
+  const [activeTab, setActiveTab] = useState<'queue' | 'stats'>('queue')
+  const [queue, setQueue] = useState<GradingQueueItem[]>([])
+  const [queueLoading, setQueueLoading] = useState(false)
+  const [queueCourseFilter, setQueueCourseFilter] = useState('all')
+  const [queueExerciseFilter, setQueueExerciseFilter] = useState('all')
+  const [queueStatusFilter, setQueueStatusFilter] = useState<StudentExerciseStatus | 'all'>(
+    'pending_review'
+  )
+  const [queueSearch, setQueueSearch] = useState('')
+
   const refreshToken = useCallback(async () => (await refreshSession()).accessToken, [refreshSession])
+
+  const loadQueue = useCallback(async () => {
+    if (!accessToken) return
+    setQueueLoading(true)
+    try {
+      setQueue(await gradingApi.getQueue(accessToken, refreshToken))
+    } catch (err) {
+      setFeedbackBanner({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Không tải được hàng chờ chấm.',
+      })
+    } finally {
+      setQueueLoading(false)
+    }
+  }, [accessToken, refreshToken])
+
+  useEffect(() => {
+    void loadQueue()
+  }, [loadQueue])
 
   useEffect(() => {
     if (!accessToken) return
@@ -94,8 +154,16 @@ export function GradingPage() {
     exerciseApi
       .listByCourse(selectedCourseId, accessToken, refreshToken)
       .then((list) => {
-        setExercises(list)
-        setSelectedExerciseId(list[0]?.id ?? '')
+        // Trang này chỉ chấm Speaking (nghe + nhận xét) và Writing (điểm + nhận xét),
+        // nên dropdown chỉ hiện bài có câu hỏi dạng đó
+        const manualList = list.filter(
+          (ex) => (ex.speaking_count ?? 0) > 0 || (ex.writing_count ?? 0) > 0
+        )
+        setExercises(manualList)
+        setSelectedExerciseId((prev) => {
+          if (prev && manualList.some((ex) => ex.id === prev)) return prev
+          return manualList[0]?.id ?? ''
+        })
       })
       .catch(() => setExercises([]))
   }, [accessToken, refreshToken, selectedCourseId])
@@ -153,8 +221,8 @@ export function GradingPage() {
   ) => {
     const draft = reviewDrafts[sub.id] ?? { score: '0', feedback: '' }
     const numericScore = Number(draft.score)
-    if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
-      setFeedbackBanner({ type: 'error', text: 'Điểm số phải nằm trong khoảng 0 – 100.' })
+    if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > 10) {
+      setFeedbackBanner({ type: 'error', text: 'Điểm số phải nằm trong khoảng 0 – 10.' })
       return
     }
     setReviewDrafts((prev) => ({
@@ -176,6 +244,7 @@ export function GradingPage() {
             : `Đã chấm điểm ${res.score}${res.email_sent ? ' (đã gửi email thông báo).' : '.'}`,
       })
       await loadOverview()
+      await loadQueue()
       setActiveStudent(null)
     } catch (err) {
       setFeedbackBanner({
@@ -221,32 +290,97 @@ export function GradingPage() {
     [overview]
   )
 
+  // Danh sách khóa học / bài tập xuất hiện trong hàng chờ (cho các dropdown lọc độc lập)
+  const queueCourses = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of queue) {
+      if (!map.has(item.course_id)) map.set(item.course_id, item.course_title || 'Không tên')
+    }
+    return [...map.entries()].map(([id, title]) => ({ id, title }))
+  }, [queue])
+
+  const queueExercises = useMemo(() => {
+    const map = new Map<string, { title: string; courseTitle: string }>()
+    for (const item of queue) {
+      if (!map.has(item.exercise_id)) {
+        map.set(item.exercise_id, {
+          title: item.exercise_title,
+          courseTitle: item.course_title || '',
+        })
+      }
+    }
+    return [...map.entries()].map(([id, value]) => ({ id, ...value }))
+  }, [queue])
+
+  const filteredQueue = useMemo(() => {
+    const keyword = queueSearch.trim().toLowerCase()
+    return queue.filter((item) => {
+      if (queueCourseFilter !== 'all' && item.course_id !== queueCourseFilter) return false
+      if (queueExerciseFilter !== 'all' && item.exercise_id !== queueExerciseFilter) return false
+      if (queueStatusFilter !== 'all' && item.status !== queueStatusFilter) return false
+      if (keyword) {
+        const haystack = `${item.full_name} ${item.email}`.toLowerCase()
+        if (!haystack.includes(keyword)) return false
+      }
+      return true
+    })
+  }, [queue, queueCourseFilter, queueExerciseFilter, queueStatusFilter, queueSearch])
+
+  const pendingQueueCount = useMemo(
+    () => queue.filter((item) => item.status === 'pending_review').length,
+    [queue]
+  )
+
+  // Bấm "Chấm ngay" trên hàng chờ: mở form chấm với đúng học viên/bài này (không cần chọn khóa/bài)
+  const openFromQueue = (item: GradingQueueItem) => {
+    const row: StudentOverviewRow = {
+      student_id: item.student_id,
+      full_name: item.full_name,
+      email: item.email,
+      status: item.status,
+      attempt_id: item.attempt_id,
+      attempt_score: item.attempt_score,
+      submitted_at: item.submitted_at,
+      submissions: item.submissions,
+    }
+    setActiveStudent(row)
+    openStudentReview(row)
+  }
+
+  const formatDateTime = (value: string | null) =>
+    value ? new Date(value).toLocaleString('vi-VN') : '—'
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#17181C] flex">
+    <div className="user-management-page-container">
       <Sidebar activeTab="bao_cao_thong_ke" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopHeader />
-        <main className="mx-auto w-full max-w-6xl space-y-5 p-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="user-management-main-wrapper">
+        <TopHeader currentPage="Chấm bài & Thống kê" />
+        <main className="min-h-screen bg-white px-8 py-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-xl font-extrabold text-[#17181C]">
+              <h1 className="text-2xl font-bold text-ink-900">
                 Chấm bài &amp; Thống kê nộp bài
               </h1>
-              <p className="mt-0.5 text-xs text-[#6B7076]">
-                Chấm bài luận Writing, nghe &amp; nhận xét file ghi âm Speaking, theo dõi 6 trạng
-                thái nộp bài và gửi nhắc nhở học viên.
+              <p className="mt-0.5 text-xs text-slate-500">
+                Chấm bài luận Writing, nghe &amp; nhận xét file ghi âm Speaking
               </p>
             </div>
-            {notSubmittedIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void handleRemind(notSubmittedIds)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#C8102E] px-4 text-xs font-bold text-white hover:bg-[#A60D26]"
-              >
-                <Bell className="size-3.5" />
-                Nhắc nhở tất cả chưa nộp ({notSubmittedIds.length})
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => void loadQueue()} className={btnSecondary}>
+                <RefreshCw size={14} />
+                Tải lại
               </button>
-            )}
+              {notSubmittedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleRemind(notSubmittedIds)}
+                  className={btnPrimary}
+                >
+                  <Bell className="size-3.5" />
+                  Nhắc nhở tất cả chưa nộp ({notSubmittedIds.length})
+                </button>
+              )}
+            </div>
           </div>
 
           {feedbackBanner && (
@@ -275,14 +409,183 @@ export function GradingPage() {
             </div>
           )}
 
+          {/* Tabs kiểu gạch chân giống trang Quản lý workshop */}
+          <div className="mt-6 flex gap-6 border-b border-slate-200">
+            <button
+              type="button"
+              onClick={() => setActiveTab('queue')}
+              className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-2.5 text-[13px] font-semibold transition-colors duration-150 ${
+                activeTab === 'queue'
+                  ? 'border-brand-600 text-ink-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              Hàng chờ chấm
+              {pendingQueueCount > 0 && (
+                <span
+                  className="flex size-4 items-center justify-center rounded-full bg-rose-600 text-[11px] font-black leading-none text-white shadow-[0_0_0_3px_rgba(225,29,72,0.15)]"
+                  title={`${pendingQueueCount} bài đang chờ chấm`}
+                >
+                  {pendingQueueCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('stats')}
+              className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-2.5 text-[13px] font-semibold transition-colors duration-150 ${
+                activeTab === 'stats'
+                  ? 'border-brand-600 text-ink-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              Thống kê theo bài
+            </button>
+          </div>
+
+          {activeTab === 'queue' && (
+            <div className="mt-5 space-y-4">
+              {/* Một hàng lọc duy nhất: khóa học / bài tập / trạng thái / tìm — mỗi dropdown độc lập */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className={labelClass}>Khóa học</label>
+                  <select
+                    value={queueCourseFilter}
+                    onChange={(e) => setQueueCourseFilter(e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="all">Tất cả khóa học</option>
+                    {queueCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Bài tập</label>
+                  <select
+                    value={queueExerciseFilter}
+                    onChange={(e) => setQueueExerciseFilter(e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="all">Tất cả bài tập</option>
+                    {queueExercises.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title}
+                        {ex.courseTitle ? ` — ${ex.courseTitle}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Trạng thái</label>
+                  <select
+                    value={queueStatusFilter}
+                    onChange={(e) =>
+                      setQueueStatusFilter(e.target.value as StudentExerciseStatus | 'all')
+                    }
+                    className={selectClass}
+                  >
+                    <option value="pending_review">Chờ chấm</option>
+                    <option value="late">Nộp trễ</option>
+                    <option value="revision_requested">Yêu cầu làm lại</option>
+                    <option value="graded">Đã chấm</option>
+                    <option value="all">Tất cả trạng thái</option>
+                    <option value="submitted">Đã nộp bài</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Tìm học viên</label>
+                  <input
+                    type="text"
+                    value={queueSearch}
+                    onChange={(e) => setQueueSearch(e.target.value)}
+                    placeholder="Tên học viên…"
+                    className={selectClass}
+                  />
+                </div>
+              </div>
+
+              {/* Danh sách hàng chờ: nhìn + bấm Chấm ngay */}
+              {queueLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-xs text-[#6B7076]">
+                  <LoaderCircle className="size-4 animate-spin" />
+                  Đang tải hàng chờ chấm…
+                </div>
+              ) : filteredQueue.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-4 py-10 text-center text-xs text-[#6B7076]">
+                  Không có bài nào khớp bộ lọc. 🎉
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[900px] text-left text-sm">
+                    <thead className={tableHeadClass}>
+                      <tr>
+                        <th className="px-4 py-3">Học viên</th>
+                        <th className="px-4 py-3">Bài tập</th>
+                        <th className="px-4 py-3">Khóa học</th>
+                        <th className="px-4 py-3">Trạng thái</th>
+                        <th className="px-4 py-3">Nộp lúc</th>
+                        <th className="px-4 py-3 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className={tableBodyClass}>
+                      {filteredQueue.map((item) => (
+                        <tr key={item.attempt_id}>
+                          <td className="px-4 py-3 font-bold text-ink-900">
+                            {item.full_name || item.email}
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-slate-700">
+                            {item.exercise_title}
+                          </td>
+                          <td className="px-4 py-3 text-slate-500">{item.course_title}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                                STATUS_BADGE[item.status]
+                              }`}
+                            >
+                              {STATUS_LABELS[item.status]}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-500">
+                            {formatDateTime(item.submitted_at)}
+                            {item.status === 'graded' && item.attempt_score !== null && (
+                              <span className="block font-semibold text-emerald-700">
+                                Đã chấm: {item.attempt_score} điểm
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => openFromQueue(item)}
+                              className={btnPrimary}
+                            >
+                              <ClipboardCheck className="size-3.5" />
+                              Chấm ngay
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'stats' && (
+          <>
           {/* Course & Exercise selectors */}
-          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#3D4046]">Chọn khóa học</label>
+              <label className={labelClass}>Chọn khóa học</label>
               <select
                 value={selectedCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
-                className="h-10 w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-xs font-semibold outline-none focus:border-[#C8102E]"
+                className={selectClass}
               >
                 {courses.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -292,14 +595,14 @@ export function GradingPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#3D4046]">Chọn bài tập</label>
+              <label className={labelClass}>Chọn bài tập</label>
               <select
                 value={selectedExerciseId}
                 onChange={(e) => setSelectedExerciseId(e.target.value)}
-                className="h-10 w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-xs font-semibold outline-none focus:border-[#C8102E]"
+                className={selectClass}
               >
                 {exercises.length === 0 ? (
-                  <option value="">Khóa học chưa có bài tập</option>
+                  <option value="">Khóa học chưa có bài tập cần chấm</option>
                 ) : (
                   exercises.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -312,14 +615,14 @@ export function GradingPage() {
           </div>
 
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#6B7076]">
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
               <LoaderCircle className="size-4 animate-spin" />
               Đang tải dữ liệu thống kê…
             </div>
           ) : overview ? (
             <>
               {/* Summary Stats */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <StatCard label="Tổng học viên" value={String(overview.stats.total_students)} />
                 <StatCard
                   label="Đã nộp bài"
@@ -343,22 +646,18 @@ export function GradingPage() {
                 <StatCard
                   label="Tỷ lệ hoàn thành"
                   value={`${overview.stats.completion_rate}%`}
-                  tone="text-[#C8102E]"
+                  tone="text-brand-600"
                 />
               </div>
 
               {/* 6-Status Filter Pills */}
-              <div className="flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-1">
                 {(Object.keys(STATUS_LABELS) as Array<'all' | StudentExerciseStatus>).map((key) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setStatusFilter(key)}
-                    className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      statusFilter === key
-                        ? 'border-[#C8102E] bg-[#C8102E] text-white'
-                        : 'border-[#E5E7EB] bg-white text-[#3D4046] hover:border-[#C8102E]'
-                    }`}
+                    className={chip(statusFilter === key)}
                   >
                     {STATUS_LABELS[key]}
                   </button>
@@ -366,30 +665,30 @@ export function GradingPage() {
               </div>
 
               {/* Student Table */}
-              <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white">
-                <table className="w-full min-w-[680px] text-left text-xs">
-                  <thead className="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[#6B7076]">
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-sm">
+                  <thead className={tableHeadClass}>
                     <tr>
-                      <th className="px-4 py-3 font-bold">Học viên</th>
-                      <th className="px-4 py-3 font-bold">Trạng thái</th>
-                      <th className="px-4 py-3 font-bold">Điểm</th>
-                      <th className="px-4 py-3 font-bold">Nộp gần nhất</th>
-                      <th className="px-4 py-3 text-right font-bold">Thao tác</th>
+                      <th className="px-4 py-3">Học viên</th>
+                      <th className="px-4 py-3">Trạng thái</th>
+                      <th className="px-4 py-3">Điểm</th>
+                      <th className="px-4 py-3">Nộp gần nhất</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F3F4F6]">
+                  <tbody className={tableBodyClass}>
                     {filteredStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-[#9CA3AF]">
+                        <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
                           Không có học viên nào ở trạng thái này.
                         </td>
                       </tr>
                     ) : (
                       filteredStudents.map((st) => (
-                        <tr key={st.student_id} className="hover:bg-[#F9FAFB]">
+                        <tr key={st.student_id} className="hover:bg-slate-50">
                           <td className="px-4 py-3">
-                            <p className="font-bold text-[#17181C]">{st.full_name}</p>
-                            <p className="text-[11px] text-[#6B7076]">{st.email}</p>
+                            <p className="font-bold text-ink-900">{st.full_name}</p>
+                            <p className="text-[11px] text-slate-500">{st.email}</p>
                           </td>
                           <td className="px-4 py-3">
                             <span
@@ -401,7 +700,7 @@ export function GradingPage() {
                           <td className="px-4 py-3 font-bold">
                             {st.attempt_score !== null ? st.attempt_score : '—'}
                           </td>
-                          <td className="px-4 py-3 text-[#6B7076]">
+                          <td className="px-4 py-3 text-slate-500">
                             {st.submitted_at
                               ? new Date(st.submitted_at).toLocaleString('vi-VN')
                               : '—'}
@@ -411,7 +710,7 @@ export function GradingPage() {
                               <button
                                 type="button"
                                 onClick={() => openStudentReview(st)}
-                                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#C8102E] px-3 text-[11px] font-bold text-white hover:bg-[#A60D26]"
+                                className={btnPrimary}
                               >
                                 <ClipboardCheck className="size-3.5" />
                                 Chấm bài ({st.submissions.length})
@@ -420,13 +719,13 @@ export function GradingPage() {
                               <button
                                 type="button"
                                 onClick={() => void handleRemind([st.student_id])}
-                                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[11px] font-semibold text-[#3D4046] hover:border-[#C8102E] hover:text-[#C8102E]"
+                                className={btnSecondary}
                               >
                                 <Bell className="size-3" />
                                 Nhắc nhở
                               </button>
                             ) : (
-                              <span className="text-[11px] text-[#9CA3AF]">Tự động chấm</span>
+                              <span className="text-[11px] text-slate-400">Tự động chấm</span>
                             )}
                           </td>
                         </tr>
@@ -437,6 +736,8 @@ export function GradingPage() {
               </div>
             </>
           ) : null}
+            </>
+          )}
         </main>
       </div>
 
@@ -473,7 +774,7 @@ export function GradingPage() {
                         {idx + 1}. {sub.question_type === 'speaking' ? 'Speaking (Nói)' : 'Writing (Viết)'}
                       </span>
                       <span className="text-[11px] font-semibold text-[#6B7076]">
-                        Trạng thái: {sub.status}
+                        Trạng thái: {SUBMISSION_STATUS_LABELS[sub.status] ?? sub.status}
                       </span>
                     </div>
 
@@ -523,12 +824,12 @@ export function GradingPage() {
                     <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-[120px_1fr]">
                       <div>
                         <label className="mb-1 block text-[11px] font-bold text-[#3D4046]">
-                          Điểm (0–100)
+                          Điểm (0–10)
                         </label>
                         <input
                           type="number"
                           min={0}
-                          max={100}
+                          max={10}
                           step="0.5"
                           value={draft.score}
                           onChange={(e) =>
@@ -537,7 +838,7 @@ export function GradingPage() {
                               [sub.id]: { ...draft, score: e.target.value },
                             }))
                           }
-                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-bold outline-none focus:border-[#C8102E]"
+                          className="h-[50px] w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-bold outline-none focus:border-[#C8102E]"
                         />
                       </div>
                       <div>
@@ -545,7 +846,6 @@ export function GradingPage() {
                           Nhận xét / Lời phê
                         </label>
                         <textarea
-                          rows={2}
                           value={draft.feedback}
                           onChange={(e) =>
                             setReviewDrafts((prev) => ({
@@ -554,7 +854,7 @@ export function GradingPage() {
                             }))
                           }
                           placeholder="Nhập nhận xét chi tiết cho học viên..."
-                          className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs outline-none focus:border-[#C8102E]"
+                          className="h-[50px] w-full resize-y rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs outline-none focus:border-[#C8102E]"
                         />
                       </div>
                     </div>
@@ -597,15 +897,15 @@ export function GradingPage() {
 function StatCard({
   label,
   value,
-  tone = 'text-[#17181C]',
+  tone = 'text-ink-900',
 }: {
   label: string
   value: string
   tone?: string
 }) {
   return (
-    <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
-      <p className="text-[11px] font-semibold text-[#6B7076]">{label}</p>
+    <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{label}</p>
       <p className={`mt-1 text-lg font-extrabold ${tone}`}>{value}</p>
     </div>
   )

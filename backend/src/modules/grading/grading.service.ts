@@ -1,9 +1,11 @@
 import { Resend } from 'resend'
 import { env } from '../../config/env.js'
+import { notificationsService } from '../notifications/notifications.service.js'
 import { GradingRequestError } from './grading.errors.js'
 import { GradingRepository, gradingRepository } from './grading.repository.js'
 import type {
   ExerciseGradingOverview,
+  GradingQueueItem,
   GradingTeacherUser,
   RemindStudentsResult,
   ReviewSubmissionInput,
@@ -44,9 +46,23 @@ async function defaultEmailSender(payload: {
   }
 }
 
+export type NotificationCreator = (payload: {
+  user_id: string
+  type: string
+  title: string
+  body?: string | null
+  link?: string | null
+}) => Promise<boolean>
+
+const defaultNotificationCreator: NotificationCreator = async (payload) => {
+  const created = await notificationsService.createNotification(payload)
+  return created !== null
+}
+
 export function deriveStudentStatus(
   attempt: { status: string; submitted_at: string | null } | null,
-  submissions: StudentSubmissionDetail[]
+  submissions: Array<{ status: string }>,
+  dueDate?: string | null
 ): StudentExerciseStatus {
   if (!attempt || (!attempt.submitted_at && submissions.every((s) => s.status === 'draft'))) {
     return 'not_submitted'
@@ -54,7 +70,12 @@ export function deriveStudentStatus(
   if (submissions.some((s) => s.status === 'revision_requested')) {
     return 'revision_requested'
   }
-  if (submissions.some((s) => s.status === 'late')) {
+  // Nộp trễ: bài nộp sau hạn nộp của bài tập (nếu có thiết lập hạn nộp).
+  if (
+    dueDate &&
+    attempt.submitted_at &&
+    new Date(attempt.submitted_at).getTime() > new Date(dueDate).getTime()
+  ) {
     return 'late'
   }
   if (submissions.some((s) => s.status === 'pending_review')) {
@@ -72,7 +93,8 @@ export function deriveStudentStatus(
 export class GradingService {
   constructor(
     private readonly repo: GradingRepository = gradingRepository,
-    private readonly sendEmail: EmailSender = defaultEmailSender
+    private readonly sendEmail: EmailSender = defaultEmailSender,
+    private readonly sendNotification: NotificationCreator = defaultNotificationCreator
   ) {}
 
   async getExerciseOverview(
@@ -111,7 +133,20 @@ export class GradingService {
     const students: StudentOverviewRow[] = enrolledStudents.map((student) => {
       const attempt = latestAttemptByStudent.get(student.student_id) ?? null
       const submissions = attempt ? (submissionsByAttempt.get(attempt.id) ?? []) : []
-      const status = deriveStudentStatus(attempt, submissions)
+      const status = deriveStudentStatus(attempt, submissions, exercise.due_date)
+
+      // Ưu tiên điểm giáo viên đã chấm (teacher_reviews) thay vì điểm tự động,
+      // vì bài Writing/Speaking chưa được chấm thì attempt.score vẫn là 0
+      const reviewed = submissions.filter((s) => s.review !== null)
+      const latestReview = reviewed.reduce<(typeof reviewed)[number]['review'] | null>(
+        (acc, s) => {
+          if (!s.review) return acc
+          if (!acc || s.review.updated_at > acc.updated_at) return s.review
+          return acc
+        },
+        null
+      )
+      const displayScore = latestReview?.score ?? attempt?.score ?? null
 
       return {
         student_id: student.student_id,
@@ -119,7 +154,7 @@ export class GradingService {
         email: student.email,
         status,
         attempt_id: attempt?.id ?? null,
-        attempt_score: attempt?.score ?? null,
+        attempt_score: displayScore,
         submitted_at: attempt?.submitted_at ?? null,
         submissions,
       }
@@ -165,6 +200,83 @@ export class GradingService {
       },
       students,
     }
+  }
+
+  /**
+   * Hàng chờ chấm tổng hợp: bài nộp mới nhất của từng học viên cho từng bài tập
+   * trong MỌI khóa học (kèm trạng thái chấm), sắp xếp ai nộp lâu nhất lên đầu.
+   */
+  async getGradingQueue(user: GradingTeacherUser): Promise<GradingQueueItem[]> {
+    if (user.role !== 'ADMIN' && user.role !== 'TEACHER') {
+      throw new GradingRequestError('Bạn không có quyền truy cập trang chấm bài.', 403)
+    }
+
+    const exercises = await this.repo.listExercisesWithCourse()
+    if (exercises.length === 0) return []
+
+    const metaByExercise = new Map(exercises.map((e) => [e.id, e]))
+    const attempts = await this.repo.listAttemptsForExercises(exercises.map((e) => e.id))
+
+    // Lượt nộp mới nhất cho mỗi (bài tập, học viên) — danh sách đã sắp mới nhất trước
+    const latestByKey = new Map<string, (typeof attempts)[number]>()
+    for (const attempt of attempts) {
+      const key = `${attempt.exercise_id ?? ''}:${attempt.student_id}`
+      if (!latestByKey.has(key)) {
+        latestByKey.set(key, attempt)
+      }
+    }
+    if (latestByKey.size === 0) return []
+
+    const attemptIds = [...latestByKey.values()].map((a) => a.id)
+    const submissionsByAttempt = await this.repo.listSubmissionsByAttemptIds(attemptIds)
+
+    const studentIds = [...new Set([...latestByKey.values()].map((a) => a.student_id))]
+    const profiles = await this.repo.findProfilesByIds(studentIds)
+    const profileById = new Map(profiles.map((p) => [p.student_id, p]))
+
+    const items: GradingQueueItem[] = []
+    for (const [key, attempt] of latestByKey.entries()) {
+      const meta = metaByExercise.get(attempt.exercise_id ?? '')
+      if (!meta) continue
+      const submissions = submissionsByAttempt.get(attempt.id) ?? []
+      const status = deriveStudentStatus(attempt, submissions, meta.due_date)
+      if (status === 'not_submitted') continue
+
+      const profile = profileById.get(attempt.student_id)
+      const reviewed = submissions.filter((s) => s.review !== null)
+      const latestReview = reviewed.reduce<(typeof reviewed)[number]['review'] | null>(
+        (acc, s) => {
+          if (!s.review) return acc
+          if (!acc || s.review.updated_at > acc.updated_at) return s.review
+          return acc
+        },
+        null
+      )
+
+      items.push({
+        course_id: meta.course_id,
+        course_title: meta.course_title,
+        exercise_id: meta.id,
+        exercise_title: meta.title,
+        due_date: meta.due_date,
+        student_id: attempt.student_id,
+        full_name: profile?.full_name ?? '',
+        email: profile?.email ?? '',
+        status,
+        attempt_id: attempt.id,
+        attempt_score: latestReview?.score ?? attempt.score ?? null,
+        submitted_at: attempt.submitted_at,
+        submissions,
+      })
+    }
+
+    // Ai nộp lâu nhất (chưa được chấm) đứng đầu hàng chờ
+    items.sort((a, b) => {
+      const ta = a.submitted_at ? new Date(a.submitted_at).getTime() : 0
+      const tb = b.submitted_at ? new Date(b.submitted_at).getTime() : 0
+      return ta - tb
+    })
+    return items
   }
 
   async reviewSubmission(
@@ -223,6 +335,23 @@ export class GradingService {
       text,
     })
 
+    // Thông báo trong ứng dụng (chuông thông báo sau màn hình đăng nhập của học viên).
+    const notificationLink = target.course_slug ? `/${target.course_slug}/exercises` : null
+    const notificationCreated = await this.sendNotification({
+      user_id: target.student_id,
+      type: action === 'request_revision' ? 'revision_requested' : 'grading_completed',
+      title:
+        action === 'request_revision'
+          ? `Yêu cầu chỉnh sửa bài tập: ${target.exercise_title}`
+          : `Bài tập đã được chấm điểm: ${target.exercise_title}`,
+      body:
+        action === 'request_revision'
+          ? feedback.trim() ||
+            'Giảng viên yêu cầu bạn chỉnh sửa và nộp lại bài làm.'
+          : `Điểm của bạn: ${score}${feedback.trim() ? `. Nhận xét: ${feedback.trim()}` : ''}`,
+      link: notificationLink,
+    })
+
     return {
       submission_id: target.id,
       status: nextStatus,
@@ -230,6 +359,7 @@ export class GradingService {
       feedback,
       attempt_status: attemptStatus,
       email_sent: emailSent,
+      notification_created: notificationCreated,
     }
   }
 
@@ -259,7 +389,19 @@ export class GradingService {
     let sentCount = 0
     let skippedCount = 0
 
+    const notificationLink = exercise.course_slug ? `/${exercise.course_slug}/exercises` : null
     for (const p of profiles) {
+      // Luôn tạo thông báo trong ứng dụng, kể cả khi chưa cấu hình email.
+      await this.sendNotification({
+        user_id: p.student_id,
+        type: 'exercise_reminder',
+        title: `Nhắc nhở hoàn thành bài tập: ${exercise.title}`,
+        body:
+          customMessage?.trim() ||
+          'Bạn chưa hoàn thành bài tập này. Vui lòng đăng nhập và nộp bài sớm nhé!',
+        link: notificationLink,
+      })
+
       if (!p.email) {
         skippedCount += 1
         continue

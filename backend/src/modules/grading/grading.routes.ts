@@ -7,6 +7,9 @@ export const gradingRouter = Router()
 
 gradingRouter.use(authenticate, authorize('ADMIN', 'TEACHER'))
 
+// Hàng chờ chấm tổng hợp: bài nộp mới nhất của mọi học viên / mọi bài tập / mọi khóa học
+gradingRouter.get('/queue', (req, res, next) => gradingController.getGradingQueue(req, res, next))
+
 gradingRouter.get(
   '/courses/:courseId/exercises/:exerciseId/overview',
   (req, res, next) => gradingController.getExerciseOverview(req, res, next)

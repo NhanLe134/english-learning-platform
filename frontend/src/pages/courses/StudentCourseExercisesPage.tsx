@@ -7,6 +7,8 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  Headphones,
   HelpCircle,
   Lightbulb,
   LoaderCircle,
@@ -46,7 +48,13 @@ import {
   type MatchingQuestion,
   type MultipleChoiceQuestion,
   type WordOrderQuestion,
+  type WritingQuestion,
 } from './courseExerciseData'
+import type {
+  ExerciseSection,
+  ReadingHighlightRange,
+  StudentAttemptHistory,
+} from '../quan_ly_bai_tap/types'
 import './student-courses.css'
 import './student-course-exercises.css'
 
@@ -78,6 +86,298 @@ function speakEnglishSample(text: string, onEnd?: () => void) {
   } catch {
     onEnd?.()
   }
+}
+
+/* --------------------------------------------------------------------------
+   Sub-component: Writing Question Body (đề bài + ảnh + ô viết + đếm từ)
+   -------------------------------------------------------------------------- */
+export function countWords(text: string): number {
+  return text.trim() ? text.trim().split(/\s+/).filter(Boolean).length : 0
+}
+
+const WritingQuestionBody: React.FC<{
+  question: WritingQuestion
+  value: Record<string, string>
+  onChange: (next: Record<string, string>) => void
+}> = ({ question, value, onChange }) => {
+  const text = value.textContent ?? ''
+  const wordCount = countWords(text)
+  const belowMin =
+    question.wordLimitMin !== undefined && wordCount < question.wordLimitMin
+  const overMax =
+    question.wordLimitMax !== undefined && wordCount > question.wordLimitMax
+
+  return (
+    <div className="ex-writing-body">
+      {question.imageUrl && (
+        <div className="mb-3 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white p-2">
+          <img
+            src={question.imageUrl}
+            alt="Hình ảnh đính kèm đề bài viết"
+            className="max-h-72 w-full rounded-lg object-contain"
+          />
+        </div>
+      )}
+
+      <textarea
+        rows={10}
+        value={text}
+        onChange={(e) => onChange({ ...value, textContent: e.target.value })}
+        placeholder="Viết bài tiếng Anh của bạn tại đây…"
+        aria-label="Nội dung bài viết"
+        className="ex-writing-textarea"
+      />
+
+      <div className="ex-writing-meta">
+        <span
+          className={`ex-writing-count ${
+            belowMin ? 'is-below' : overMax ? 'is-over' : wordCount > 0 ? 'is-ok' : ''
+          }`}
+        >
+          {wordCount} từ
+          {question.wordLimitMin !== undefined && question.wordLimitMax !== undefined
+            ? ` (yêu cầu ${question.wordLimitMin}–${question.wordLimitMax} từ)`
+            : question.wordLimitMax !== undefined
+              ? ` (tối đa ${question.wordLimitMax} từ)`
+              : ''}
+        </span>
+        <span className="ex-writing-note">
+          Bài viết sẽ được giáo viên chấm điểm và nhận xét sau khi nộp.
+        </span>
+      </div>
+
+      {belowMin && (
+        <p className="ex-writing-warning" role="alert">
+          Bài viết cần ít nhất {question.wordLimitMin} từ. Hãy viết thêm để đạt giới hạn tối thiểu.
+        </p>
+      )}
+      {overMax && (
+        <p className="ex-writing-warning" role="alert">
+          Bài viết vượt quá giới hạn {question.wordLimitMax} từ. Hãy rút gọn trước khi nộp bài.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/* --------------------------------------------------------------------------
+   Sub-component: Audio của một phần Listening (phát qua proxy nếu là link Drive)
+   -------------------------------------------------------------------------- */
+const SectionListeningAudio: React.FC<{
+  exerciseId: string
+  section: ExerciseSection
+  accessToken: string | null
+  refreshToken: () => Promise<string>
+}> = ({ exerciseId, section, accessToken, refreshToken }) => {
+  const [streamUrl, setStreamUrl] = useState<string | null>(null)
+  const audioSource = section.audio_url ?? ''
+
+  useEffect(() => {
+    if (!audioSource) {
+      setStreamUrl(null)
+      return
+    }
+    // Link thường (Cloudinary) phát trực tiếp; link Drive cần proxy token từ backend
+    if (!isGoogleDriveLink(audioSource)) {
+      setStreamUrl(audioSource)
+      return
+    }
+    if (!accessToken) return
+    let active = true
+    exerciseApi
+      .getSectionAudioStreamUrl(exerciseId, section.id, accessToken, refreshToken)
+      .then((url) => {
+        if (active) setStreamUrl(url)
+      })
+      .catch(() => {
+        if (active) setStreamUrl(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [exerciseId, section.id, audioSource, accessToken, refreshToken])
+
+  if (!streamUrl) return null
+  return (
+    <div className="ex-exercise-audio" aria-label="Audio phần Listening">
+      <span className="ex-exercise-audio-label">
+        <Headphones size={15} />
+        Nghe audio (không giới hạn số lần):
+      </span>
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+      <audio controls preload="metadata" src={streamUrl} />
+    </div>
+  )
+}
+
+/* --------------------------------------------------------------------------
+   Sub-component: Reading Passage với highlight lưu theo học viên (theo từng phần)
+   -------------------------------------------------------------------------- */
+const ReadingPassagePanel: React.FC<{
+  exerciseId: string
+  sectionKey: string
+  passage: string
+  accessToken: string | null
+  refreshToken: () => Promise<string>
+}> = ({ exerciseId, sectionKey, passage, accessToken, refreshToken }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [allHighlights, setAllHighlights] = useState<
+    Record<string, ReadingHighlightRange[]>
+  >({})
+  const [loaded, setLoaded] = useState(false)
+  const saveTimer = useRef<number | null>(null)
+
+  const highlights = allHighlights[sectionKey] ?? []
+
+  useEffect(() => {
+    if (!accessToken) return
+    let active = true
+    exerciseApi
+      .getReadingHighlights(exerciseId, accessToken, refreshToken)
+      .then((dict) => {
+        if (!active) return
+        setAllHighlights(dict)
+        setLoaded(true)
+      })
+      .catch(() => {
+        if (active) setLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [exerciseId, accessToken, refreshToken])
+
+  const persist = (next: ReadingHighlightRange[]) => {
+    setAllHighlights((prev) => {
+      const nextDict = { ...prev, [sectionKey]: next }
+      if (accessToken) {
+        if (saveTimer.current) window.clearTimeout(saveTimer.current)
+        saveTimer.current = window.setTimeout(() => {
+          void exerciseApi
+            .saveReadingHighlights(exerciseId, nextDict, accessToken, refreshToken)
+            .catch(() => {})
+        }, 700)
+      }
+      return nextDict
+    })
+  }
+
+  useEffect(
+    () => () => {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    },
+    []
+  )
+
+  // Bôi đen đoạn văn → tính offset ký tự trong passage → thêm highlight
+  const handleMouseUp = () => {
+    const container = containerRef.current
+    const selection = window.getSelection()
+    if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    if (!container.contains(range.commonAncestorContainer)) return
+    const pre = range.cloneRange()
+    pre.selectNodeContents(container)
+    pre.setEnd(range.startContainer, range.startOffset)
+    const start = pre.toString().length
+    const selectedText = range.toString()
+    selection.removeAllRanges()
+    if (!selectedText.trim()) return
+    const next = {
+      start,
+      end: start + selectedText.length,
+      color: '#FDE68A',
+    }
+    // Bỏ các highlight cũ giao với vùng vừa chọn để tránh chồng lấn
+    const merged = [
+      ...highlights.filter((h) => h.end <= next.start || h.start >= next.end),
+      next,
+    ].sort((a, b) => a.start - b.start)
+    persist(merged)
+  }
+
+  const handleRemoveHighlight = (target: ReadingHighlightRange) => {
+    persist(
+      highlights.filter((h) => !(h.start === target.start && h.end === target.end))
+    )
+  }
+
+  const handleClearAll = () => {
+    persist([])
+  }
+
+  // Chia passage thành các đoạn text/mark theo offset highlight
+  const segments = useMemo(() => {
+    const sorted = [...highlights].sort((a, b) => a.start - b.start)
+    const out: Array<{ text: string; highlighted: boolean; start: number; end: number; key: string }> = []
+    let cursor = 0
+    for (const h of sorted) {
+      const s = Math.max(cursor, Math.min(h.start, passage.length))
+      const e = Math.min(h.end, passage.length)
+      if (s > cursor) {
+        out.push({ text: passage.slice(cursor, s), highlighted: false, start: cursor, end: s, key: `t-${cursor}` })
+      }
+      if (e > s) {
+        out.push({ text: passage.slice(s, e), highlighted: true, start: s, end: e, key: `h-${s}-${e}` })
+      }
+      cursor = Math.max(cursor, e)
+    }
+    if (cursor < passage.length) {
+      out.push({
+        text: passage.slice(cursor),
+        highlighted: false,
+        start: cursor,
+        end: passage.length,
+        key: `t-${cursor}-end`,
+      })
+    }
+    return out
+  }, [highlights, passage])
+
+  return (
+    <div className="ex-reading-panel" aria-label="Bài đọc (Reading)">
+      <div className="ex-reading-panel-top">
+        <BookOpen size={15} className="shrink-0 text-brand-600" />
+        <strong className="ex-reading-panel-title">Bài đọc</strong>
+        <span className="ex-reading-panel-hint">
+          Bôi đen để đánh dấu từ khoá — highlight được lưu lại để lần sau xem bài vẫn thấy
+        </span>
+        {highlights.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClearAll}
+            className="ex-reading-clear-btn"
+          >
+            Xóa {highlights.length} highlight
+          </button>
+        )}
+      </div>
+      <div
+        ref={containerRef}
+        className="ex-reading-passage"
+        onMouseUp={handleMouseUp}
+      >
+        {loaded
+          ? segments.map((seg) =>
+              seg.highlighted ? (
+                <mark
+                  key={seg.key}
+                  className="ex-reading-mark"
+                  title="Bấm để xóa highlight"
+                  onClick={() =>
+                    handleRemoveHighlight({ start: seg.start, end: seg.end })
+                  }
+                >
+                  {seg.text}
+                </mark>
+              ) : (
+                <span key={seg.key}>{seg.text}</span>
+              )
+            )
+          : passage}
+      </div>
+    </div>
+  )
 }
 
 /* --------------------------------------------------------------------------
@@ -518,7 +818,14 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   const [submissionsByExercise, setSubmissionsByExercise] = useState<
     Record<string, GradedExerciseSummary | null>
   >({})
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
   const hasHydratedDraft = useRef(false)
+  const autoSubmitRef = useRef<() => void>(() => {})
+
+  const refreshToken = useCallback(
+    async () => (await refreshSession()).accessToken,
+    [refreshSession]
+  )
 
   const studentProfile: StudentProfile = useMemo(
     () => ({
@@ -546,6 +853,18 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     [activeExercise]
   )
   const submission = activeExercise ? (submissionsByExercise[activeExercise.id] ?? null) : null
+  // Câu Writing/Speaking do giáo viên chấm — không hiển thị điểm ngay sau khi nộp
+  const pendingReviewCount = submission
+    ? submission.results.filter((item) => item.pendingReview).length
+    : 0
+  const allPendingReview = submission
+    ? pendingReviewCount === submission.results.length
+    : false
+  // Lịch sử nộp bài tải từ server (lượt nộp mới nhất từng bài) — hiển thị khi chưa nộp trong phiên
+  const [attemptHistory, setAttemptHistory] = useState<Record<string, StudentAttemptHistory>>({})
+  const [historyDismissed, setHistoryDismissed] = useState<Record<string, boolean>>({})
+  const historyRecord = activeExercise ? (attemptHistory[activeExercise.id] ?? null) : null
+  const isHistoryVisible = Boolean(historyRecord && !submission && !historyDismissed[activeExercise?.id ?? ''])
 
   // Fetch real course info & lessons (keeps student session, never redirects to admin/login)
   useEffect(() => {
@@ -590,12 +909,15 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
           }
         }
 
-        const [topics, apiExerciseList] = await Promise.all([
+        const [topics, apiExerciseList, myAttempts] = await Promise.all([
           accessToken
             ? lessonApi.getTopics(targetCourseId, accessToken, refreshToken).catch(() => [])
             : Promise.resolve([]),
           accessToken
             ? exerciseApi.listByCourse(targetCourseId, accessToken, refreshToken).catch(() => [])
+            : Promise.resolve([]),
+          accessToken
+            ? exerciseApi.getMyAttempts(targetCourseId, accessToken, refreshToken).catch(() => [])
             : Promise.resolve([]),
         ])
 
@@ -607,6 +929,13 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         setExerciseSets(mappedSets)
         setExerciseDetailsById({})
         setActiveExerciseId(mappedSets[0]?.id ?? '')
+
+        const historyMap: Record<string, StudentAttemptHistory> = {}
+        for (const item of myAttempts) {
+          historyMap[item.exercise_id] = item
+        }
+        setAttemptHistory(historyMap)
+        setHistoryDismissed({})
 
         if (Array.isArray(topics) && topics.length > 0) {
           const flattened: SidebarLessonSummary[] = []
@@ -717,6 +1046,36 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [showConfirmModal])
 
+  // Âm thanh Listening hiện hiển thị theo từng phần (SectionListeningAudio trong nhóm câu hỏi)
+
+  // Bộ đếm thời gian làm bài: hết giờ tự động nộp bài
+  useEffect(() => {
+    if (!activeExercise || submission) {
+      setRemainingSeconds(null)
+      return
+    }
+    const limitMinutes = activeExercise.timeLimitMinutes
+    if (!limitMinutes || limitMinutes <= 0) {
+      setRemainingSeconds(null)
+      return
+    }
+    const startKey = `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}`
+    let startedAt = Number(window.localStorage.getItem(startKey) ?? 0)
+    if (!startedAt) {
+      startedAt = Date.now()
+      window.localStorage.setItem(startKey, String(startedAt))
+    }
+    const deadlineMs = startedAt + limitMinutes * 60_000
+    const tick = () => {
+      const remaining = Math.max(0, Math.round((deadlineMs - Date.now()) / 1000))
+      setRemainingSeconds(remaining)
+      if (remaining <= 0) autoSubmitRef.current()
+    }
+    tick()
+    const interval = window.setInterval(tick, 1000)
+    return () => window.clearInterval(interval)
+  }, [activeExercise, submission, user?.id, courseSlug])
+
   // Stop speech synthesis on unmount
   useEffect(() => {
     return () => {
@@ -729,11 +1088,14 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   const courseDetailHref = `/student/courses/${encodeURIComponent(resolvedSlug || courseSlug)}`
   const totalQuestions = questions.length
 
-  // Gom các câu hỏi cùng loại vào cùng một Câu (1 card duy nhất)
+  // Gom các câu hỏi cùng loại vào cùng một Câu (1 card duy nhất) — chỉ với câu hỏi tự do
   const groupedQuestionSections = useMemo(() => {
+    const generalQuestions = questions.filter(
+      (q) => !('sectionId' in q && q.sectionId)
+    )
     const order: CourseExerciseQuestionType[] = []
     const byType = new Map<CourseExerciseQuestionType, CourseExerciseQuestion[]>()
-    for (const q of questions) {
+    for (const q of generalQuestions) {
       if (!byType.has(q.type)) {
         order.push(q.type)
         byType.set(q.type, [])
@@ -756,6 +1118,43 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
       }
     })
   }, [questions])
+
+  // Các phần Listening/Reading + nhóm câu hỏi tự do, render thống nhất theo thứ tự.
+  // Chung một dãy "Câu n": phần là "Câu 1/Reading", câu trong phần là "1.1", "1.2"...
+  const unifiedSectionGroups = useMemo(() => {
+    const groups: Array<{
+      key: string
+      headerLabel: string
+      itemNumberPrefix: string | null
+      items: CourseExerciseQuestion[]
+      section?: ExerciseSection
+    }> = []
+    let ordinal = 0
+    for (const sec of activeExercise?.sections ?? []) {
+      const items = questions.filter((q) => 'sectionId' in q && q.sectionId === sec.id)
+      const hasContent =
+        sec.kind === 'listening' ? Boolean(sec.audio_url) : Boolean(sec.reading_passage)
+      if (items.length === 0 && !hasContent) continue
+      ordinal += 1
+      groups.push({
+        key: sec.id,
+        headerLabel: `Câu ${ordinal}/${sec.kind === 'listening' ? 'Listening' : 'Reading'}`,
+        itemNumberPrefix: String(ordinal),
+        items,
+        section: sec,
+      })
+    }
+    for (const g of groupedQuestionSections) {
+      ordinal += 1
+      groups.push({
+        key: g.type,
+        headerLabel: `Câu ${ordinal}: ${g.title}`,
+        itemNumberPrefix: null,
+        items: g.items,
+      })
+    }
+    return groups
+  }, [activeExercise?.sections, questions, groupedQuestionSections])
 
   const answeredFlags = useMemo(
     () => questions.map((q) => isQuestionAnswered(q, answers[q.id])),
@@ -885,8 +1284,8 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleConfirmSubmit = async () => {
-    if (!activeExercise || submitting) return
+  const handleConfirmSubmit = async (isAutoSubmit = false) => {
+    if (!activeExercise || submitting || submission) return
     setSubmitting(true)
     try {
       const refreshToken = async () => (await refreshSession()).accessToken
@@ -908,14 +1307,32 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         )
       )
       clearExerciseDraft(user?.id, courseSlug, activeExercise.id)
+      window.localStorage.removeItem(
+        `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}`
+      )
       setShowConfirmModal(false)
+      setRemainingSeconds(null)
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      if (isAutoSubmit) {
+        setLoadError(null)
+      }
     } catch (err) {
       setShowConfirmModal(false)
-      setLoadError(err instanceof Error ? err.message : 'Không thể nộp bài tập lúc này.')
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : isAutoSubmit
+            ? 'Hết giờ làm bài nhưng không thể tự động nộp bài. Vui lòng nộp bài thủ công.'
+            : 'Không thể nộp bài tập lúc này.'
+      )
     } finally {
       setSubmitting(false)
     }
+  }
+
+  // Gán lại mỗi render để effect bộ đếm giờ luôn gọi bản handler mới nhất
+  autoSubmitRef.current = () => {
+    if (!submitting) void handleConfirmSubmit(true)
   }
 
   const handleRetryExercise = () => {
@@ -927,7 +1344,42 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     setAnswers({})
     setShowVocabHints({})
     clearExerciseDraft(user?.id, courseSlug, activeExercise.id)
+    window.localStorage.removeItem(
+      `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}`
+    )
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // Bấm "Làm lại" trên card lịch sử: ẩn card và mở lại màn hình làm bài
+  const handleRedoFromHistory = () => {
+    if (!activeExercise) return
+    setHistoryDismissed((prev) => ({ ...prev, [activeExercise.id]: true }))
+    setAnswers({})
+    setShowVocabHints({})
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // Kiểm tra giới hạn số từ của các câu Writing trước khi cho nộp bài
+  const writingViolation: string | null = useMemo(() => {
+    for (const q of questions) {
+      if (q.type !== 'writing') continue
+      const raw = answers[q.id]
+      const text = raw && !Array.isArray(raw) ? (raw.textContent ?? '') : ''
+      const wc = countWords(text)
+      if (q.wordLimitMin !== undefined && wc < q.wordLimitMin) {
+        return `Bài viết "${q.prompt.slice(0, 60)}${q.prompt.length > 60 ? '…' : ''}" cần tối thiểu ${q.wordLimitMin} từ (hiện có ${wc} từ).`
+      }
+      if (q.wordLimitMax !== undefined && wc > q.wordLimitMax) {
+        return `Bài viết "${q.prompt.slice(0, 60)}${q.prompt.length > 60 ? '…' : ''}" không được vượt quá ${q.wordLimitMax} từ (hiện có ${wc} từ).`
+      }
+    }
+    return null
+  }, [answers, questions])
+
+  const formatRemaining = (totalSeconds: number): string => {
+    const minutes = Math.floor(totalSeconds / 60)
+    const seconds = totalSeconds % 60
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
   }
 
   return (
@@ -1035,6 +1487,20 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     {activeExercise.title}
                   </h2>
                   <p className="ex-intro-desc">{activeExercise.description}</p>
+
+                  {activeExercise.timeLimitMinutes != null && remainingSeconds !== null && (
+                    <div
+                      className={`ex-timer-banner ${remainingSeconds <= 60 ? 'is-danger' : ''}`}
+                      role="timer"
+                    >
+                      <Clock size={16} className="shrink-0" />
+                      <span>
+                        Thời gian còn lại:{' '}
+                        <strong>{formatRemaining(remainingSeconds)}</strong>
+                      </span>
+                      <span className="ex-timer-note">hết giờ hệ thống sẽ tự động nộp bài</span>
+                    </div>
+                  )}
                 </header>
 
                 {detailLoading ? (
@@ -1050,16 +1516,30 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     </div>
                     <div className="ex-result-summary-text">
                       <span className="ex-result-kicker">Kết quả bài tập tổng hợp</span>
-                      <h3>
-                        Bạn đạt {submission.earnedPoints}/{submission.maxPoints} điểm (
-                        {submission.scorePercent}%)
-                      </h3>
-                      <p>
-                        Trả lời chính xác <strong>{submission.correctCount}/{submission.totalQuestions}</strong> câu hỏi.{' '}
-                        {submission.correctCount === submission.totalQuestions
-                          ? 'Xuất sắc! Bạn đã nắm rất vững kiến thức của toàn khóa học.'
-                          : 'Hãy xem các gợi ý bên dưới cho những câu cần ôn lại và thử làm lại để nâng điểm nhé.'}
-                      </p>
+                      {allPendingReview ? (
+                        <>
+                          <h3>Bài đã nộp — đang chờ giáo viên chấm điểm</h3>
+                          <p>
+                            Phần trả lời của bạn đã được gửi đến giáo viên. Khi được chấm xong, bạn
+                            sẽ nhận được thông báo kèm điểm và nhận xét tại bài này.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <h3>
+                            Bạn đạt {submission.earnedPoints}/{submission.maxPoints} điểm (
+                            {submission.scorePercent}%)
+                          </h3>
+                          <p>
+                            Trả lời chính xác <strong>{submission.correctCount}/{submission.totalQuestions}</strong> câu hỏi.{' '}
+                            {pendingReviewCount > 0
+                              ? `Riêng ${pendingReviewCount} câu Writing/Speaking đang chờ giáo viên chấm, điểm phần đó sẽ được cộng sau.`
+                              : submission.correctCount === submission.totalQuestions
+                                ? 'Xuất sắc! Bạn đã nắm rất vững kiến thức của toàn khóa học.'
+                                : 'Hãy xem các gợi ý bên dưới cho những câu cần ôn lại và thử làm lại để nâng điểm nhé.'}
+                          </p>
+                        </>
+                      )}
                     </div>
                     <div className="ex-result-actions">
                       <button
@@ -1082,7 +1562,13 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     {submission.results.map((item) => (
                       <article
                         key={item.questionId}
-                        className={`ex-result-item ${item.isCorrect ? 'is-correct' : 'is-wrong'}`}
+                        className={`ex-result-item ${
+                          item.pendingReview
+                            ? 'is-pending'
+                            : item.isCorrect
+                              ? 'is-correct'
+                              : 'is-wrong'
+                        }`}
                       >
                         <div className="ex-result-item-top">
                           <div className="ex-result-item-badges">
@@ -1093,10 +1579,18 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                           </div>
                           <span
                             className={`ex-result-status-pill ${
-                              item.isCorrect ? 'is-correct' : 'is-wrong'
+                              item.pendingReview
+                                ? 'is-pending'
+                                : item.isCorrect
+                                  ? 'is-correct'
+                                  : 'is-wrong'
                             }`}
                           >
-                            {item.isCorrect ? (
+                            {item.pendingReview ? (
+                              <>
+                                <Clock size={14} /> Chờ giáo viên chấm
+                              </>
+                            ) : item.isCorrect ? (
                               <>
                                 <CheckCircle2 size={14} /> Đúng (+{item.earnedPoints}đ)
                               </>
@@ -1108,34 +1602,186 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                           </span>
                         </div>
                         <p className="ex-result-prompt">{item.prompt}</p>
-                        {!item.isCorrect && (
+                        {item.pendingReview && (
+                          <div className="ex-result-pending-box">
+                            <LoaderCircle size={14} className="shrink-0 text-amber-600" />
+                            <span>
+                              {item.type === 'writing'
+                                ? `Bài viết của bạn (${item.wordCount ?? 0} từ) đang chờ giáo viên chấm điểm và nhận xét.`
+                                : 'Câu trả lời của bạn đang chờ giáo viên chấm điểm.'}
+                            </span>
+                          </div>
+                        )}
+                        {!item.isCorrect && !item.pendingReview && (
                           <div className="ex-result-hint-box">
                             <Lightbulb size={15} className="shrink-0 text-amber-600 mt-0.5" />
                             <span>{item.hint}</span>
+                          </div>
+                        )}
+                        {item.correctAnswerEn && (
+                          <div className="ex-result-answer-box">
+                            <p>
+                              <strong>Đáp án đúng (Anh):</strong> {item.correctAnswerEn}
+                            </p>
+                            {item.correctAnswerVn && (
+                              <p>
+                                <strong>Nghĩa tiếng Việt:</strong> {item.correctAnswerVn}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                        {item.audioUrl && activeExercise && (
+                          <div className="ex-result-audio-replay">
+                            <Volume2 size={14} />
+                            <QuestionAudioPlayer
+                              exerciseId={activeExercise.id}
+                              questionId={item.questionId}
+                              audioUrl={item.audioUrl}
+                            />
                           </div>
                         )}
                       </article>
                     ))}
                   </div>
                 </div>
+              ) : isHistoryVisible && historyRecord ? (
+                /* Lịch sử nộp bài tải từ server (chờ chấm / đã chấm / yêu cầu làm lại) */
+                <div className="ex-result-section" aria-label="Trạng thái bài nộp">
+                  <div className="ex-result-summary-card">
+                    <div className="ex-result-icon-badge">
+                      {historyRecord.student_status === 'graded' ? (
+                        <CheckCircle2 size={30} />
+                      ) : historyRecord.student_status === 'revision_requested' ? (
+                        <AlertCircle size={30} />
+                      ) : (
+                        <Clock size={30} />
+                      )}
+                    </div>
+                    <div className="ex-result-summary-text">
+                      <span className="ex-result-kicker">Bài làm của bạn</span>
+                      {historyRecord.student_status === 'graded' ? (
+                        <>
+                          <h3>
+                            Đã được chấm điểm
+                            {historyRecord.teacher_score !== null
+                              ? ` — ${historyRecord.teacher_score} điểm`
+                              : ''}
+                          </h3>
+                          <p>
+                            Nộp lúc:{' '}
+                            <strong>
+                              {historyRecord.submitted_at
+                                ? new Date(historyRecord.submitted_at).toLocaleString('vi-VN')
+                                : '—'}
+                            </strong>
+                            .{' '}
+                            {historyRecord.teacher_feedback
+                              ? 'Nhận xét của giáo viên hiển thị bên dưới.'
+                              : 'Bạn có thể làm lại bài tập để nâng cao điểm.'}
+                          </p>
+                          {historyRecord.teacher_feedback && (
+                            <div className="ex-result-hint-box">
+                              <Lightbulb size={15} className="shrink-0 text-amber-600 mt-0.5" />
+                              <span className="whitespace-pre-wrap">
+                                {historyRecord.teacher_feedback}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      ) : historyRecord.student_status === 'revision_requested' ? (
+                        <>
+                          <h3>Giáo viên yêu cầu chỉnh sửa và nộp lại bài</h3>
+                          <p>
+                            Nộp lúc:{' '}
+                            <strong>
+                              {historyRecord.submitted_at
+                                ? new Date(historyRecord.submitted_at).toLocaleString('vi-VN')
+                                : '—'}
+                            </strong>
+                          </p>
+                          {historyRecord.teacher_feedback && (
+                            <div className="ex-result-hint-box">
+                              <Lightbulb size={15} className="shrink-0 text-amber-600 mt-0.5" />
+                              <span className="whitespace-pre-wrap">
+                                {historyRecord.teacher_feedback}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <h3>Bài đã nộp — đang chờ giáo viên chấm điểm</h3>
+                          <p>
+                            Nộp lúc:{' '}
+                            <strong>
+                              {historyRecord.submitted_at
+                                ? new Date(historyRecord.submitted_at).toLocaleString('vi-VN')
+                                : '—'}
+                            </strong>
+                            .{' '}
+                            {historyRecord.student_status === 'late'
+                              ? 'Bài của bạn nộp sau hạn nộp. '
+                              : ''}
+                            Khi được chấm xong, bạn sẽ nhận được thông báo kèm điểm và nhận xét.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                    <div className="ex-result-actions">
+                      <button
+                        type="button"
+                        className="ex-btn-primary"
+                        onClick={handleRedoFromHistory}
+                      >
+                        <RotateCcw size={15} />
+                        <span>
+                          {historyRecord.student_status === 'revision_requested'
+                            ? 'Chỉnh sửa & nộp lại bài'
+                            : 'Làm lại bài tập'}
+                        </span>
+                      </button>
+                      <a href={courseDetailHref} className="ex-btn-secondary">
+                        <ArrowLeft size={15} />
+                        <span>Quay lại khóa học</span>
+                      </a>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 /* ALL QUESTION GROUPS INSIDE ONE UNIFIED SECTION */
                 <>
                   <div className="ex-sheet-questions">
-                    {groupedQuestionSections.map((section, sIdx) => (
+                    {unifiedSectionGroups.map((section, sIdx) => (
                       <article
-                        key={section.type}
-                        id={`ex-section-${section.type}`}
+                        key={section.key}
+                        id={`ex-section-${section.key}`}
                         className={`ex-sheet-question-block ${sIdx > 0 ? 'has-divider' : ''}`}
                       >
                         {/* Card Header: Red pill prompt for this question type */}
                         <div className="ex-question-card-header">
                           <div className="ex-question-pill-title">
-                            <span>
-                              Câu {section.sectionNumber}: {section.title}
-                            </span>
+                            <span>{section.headerLabel}</span>
                           </div>
                         </div>
+
+                        {/* Nội dung riêng của phần Listening (audio) / Reading (bài đọc + highlight) */}
+                        {section.section?.kind === 'listening' && activeExercise && (
+                          <SectionListeningAudio
+                            exerciseId={activeExercise.id}
+                            section={section.section}
+                            accessToken={accessToken}
+                            refreshToken={refreshToken}
+                          />
+                        )}
+                        {section.section?.kind === 'reading' && activeExercise && (
+                          <ReadingPassagePanel
+                            exerciseId={activeExercise.id}
+                            sectionKey={section.section.id}
+                            passage={section.section.reading_passage ?? ''}
+                            accessToken={accessToken}
+                            refreshToken={refreshToken}
+                          />
+                        )}
 
                         <div className="ex-question-group-items">
                           {section.items.map((question, itemIdx) => (
@@ -1144,10 +1790,25 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                               id={`ex-question-${question.id}`}
                               className={`ex-question-subitem ${itemIdx > 0 ? 'has-divider' : ''}`}
                             >
-                              {/* Show sub-prompt when multiple MC questions share one card */}
-                              {section.items.length > 1 && question.type === 'multiple_choice' && (
+                              {/* Số thứ tự câu trong phần (1.1, 1.2...) hiện cho mọi loại câu hỏi;
+                                  nhóm tự do nhiều câu MC giữ prompt đánh số như cũ */}
+                              {question.type === 'multiple_choice' &&
+                                (section.itemNumberPrefix || section.items.length > 1) && (
+                                  <p className="ex-subitem-prompt">
+                                    <strong>
+                                      {section.itemNumberPrefix
+                                        ? `${section.itemNumberPrefix}.${itemIdx + 1}`
+                                        : itemIdx + 1}
+                                      .
+                                    </strong>{' '}
+                                    {question.prompt}
+                                  </p>
+                                )}
+                              {question.type !== 'multiple_choice' && section.itemNumberPrefix && (
                                 <p className="ex-subitem-prompt">
-                                  <strong>{itemIdx + 1}.</strong> {question.prompt}
+                                  <strong>
+                                    {section.itemNumberPrefix}.{itemIdx + 1}.
+                                  </strong>
                                 </p>
                               )}
 
@@ -1233,6 +1894,15 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
                               {question.type === 'fill_blank' && (
                                 <div className="ex-fill-body">
+                                  {question.audioUrl && activeExercise && (
+                                    <div className="mb-3">
+                                      <QuestionAudioPlayer
+                                        exerciseId={activeExercise.id}
+                                        questionId={question.id}
+                                        audioUrl={question.audioUrl}
+                                      />
+                                    </div>
+                                  )}
                                   <div className="ex-fill-sentence-box">
                                     {question.parts.map((part, pIdx) => {
                                       if (part.kind === 'text') {
@@ -1337,6 +2007,20 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                                   }
                                 />
                               )}
+
+                              {question.type === 'writing' && (
+                                <WritingQuestionBody
+                                  question={question}
+                                  value={
+                                    answers[question.id] && !Array.isArray(answers[question.id])
+                                      ? (answers[question.id] as Record<string, string>)
+                                      : {}
+                                  }
+                                  onChange={(next) =>
+                                    setAnswers((prev) => ({ ...prev, [question.id]: next }))
+                                  }
+                                />
+                              )}
                             </div>
                           ))}
                         </div>
@@ -1351,16 +2035,35 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     </span>
 
                     <div className="ex-bottom-action-right">
+                      {remainingSeconds !== null && (
+                        <span
+                          className={`ex-timer-chip ${remainingSeconds <= 60 ? 'is-danger' : ''}`}
+                          role="timer"
+                        >
+                          <Clock size={13} />
+                          {formatRemaining(remainingSeconds)}
+                        </span>
+                      )}
                       <button
                         type="button"
                         className="ex-btn-primary"
-                        disabled={submitting || questions.length === 0}
+                        disabled={
+                          submitting ||
+                          questions.length === 0 ||
+                          Boolean(writingViolation)
+                        }
                         onClick={() => setShowConfirmModal(true)}
+                        title={writingViolation ?? undefined}
                       >
                         {submitting && <LoaderCircle size={15} className="animate-spin" />}
                         <span>{submitting ? 'Đang nộp bài…' : 'Nộp bài'}</span>
                       </button>
                     </div>
+                    {writingViolation && (
+                      <p className="ex-writing-submit-warning" role="alert">
+                        {writingViolation}
+                      </p>
+                    )}
                   </footer>
                 </>
               )}
@@ -1397,13 +2100,43 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     {exerciseSets.map((exSet) => {
                       const isActive = exSet.id === activeExercise.id
                       const exSubmission = submissionsByExercise[exSet.id]
+                      const exHistory = attemptHistory[exSet.id] ?? null
+                      const historyHiddenByRedo = isActive && historyDismissed[exSet.id]
+                      const isRevisionNeeded =
+                        !exSubmission &&
+                        !historyHiddenByRedo &&
+                        exHistory?.student_status === 'revision_requested'
+                      let sidebarStatus: string
+                      if (exSubmission) {
+                        sidebarStatus = exSubmission.results.some((item) => item.pendingReview)
+                          ? 'Đã nộp • Chờ giáo viên chấm'
+                          : `Đã nộp • ${exSubmission.earnedPoints}/${exSubmission.maxPoints}đ (${exSubmission.scorePercent}%)`
+                      } else if (exHistory && !historyHiddenByRedo) {
+                        if (exHistory.student_status === 'revision_requested') {
+                          sidebarStatus = 'Cần chỉnh sửa & nộp lại'
+                        } else if (exHistory.student_status === 'graded') {
+                          sidebarStatus =
+                            exHistory.teacher_score !== null
+                              ? `Đã chấm • ${exHistory.teacher_score} điểm`
+                              : 'Đã hoàn thành'
+                        } else if (exHistory.student_status === 'late') {
+                          sidebarStatus = 'Đã nộp trễ • Chờ giáo viên chấm'
+                        } else {
+                          sidebarStatus = 'Đã nộp • Chờ giáo viên chấm'
+                        }
+                      } else if (isActive) {
+                        sidebarStatus = `Đang làm • ${answeredCount}/${totalQuestions} câu`
+                      } else {
+                        sidebarStatus = exSet.subtitle
+                      }
+                      const showDoneBadge = Boolean(exSubmission || exHistory) && !isActive
                       return (
                         <button
                           key={exSet.id}
                           type="button"
                           onClick={() => handleSelectExercise(exSet.id)}
                           className={`ex-sidebar-exercise-item ${isActive ? 'is-active' : ''} ${
-                            exSubmission ? 'is-submitted' : ''
+                            exSubmission || (exHistory && !historyHiddenByRedo) ? 'is-submitted' : ''
                           }`}
                           aria-current={isActive ? 'page' : undefined}
                         >
@@ -1411,12 +2144,16 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                             className={`ex-sidebar-lesson-badge ${
                               isActive
                                 ? 'is-active'
-                                : exSubmission
-                                ? 'is-completed'
-                                : ''
+                                : isRevisionNeeded
+                                  ? 'is-revision'
+                                  : showDoneBadge
+                                    ? 'is-completed'
+                                    : ''
                             }`}
                           >
-                            {exSubmission && !isActive ? (
+                            {isRevisionNeeded ? (
+                              <AlertCircle size={14} />
+                            ) : showDoneBadge ? (
                               <Check size={13} />
                             ) : (
                               String(exSet.number).padStart(2, '0')
@@ -1424,12 +2161,10 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                           </span>
                           <div className="ex-sidebar-lesson-info">
                             <span className="ex-sidebar-lesson-title">{exSet.title}</span>
-                            <span className="ex-sidebar-lesson-status">
-                              {exSubmission
-                                ? `Đã nộp • ${exSubmission.earnedPoints}/${exSubmission.maxPoints}đ (${exSubmission.scorePercent}%)`
-                                : isActive
-                                ? `Đang làm • ${answeredCount}/${totalQuestions} câu`
-                                : exSet.subtitle}
+                            <span
+                              className={`ex-sidebar-lesson-status ${isRevisionNeeded ? 'is-revision' : ''}`}
+                            >
+                              {sidebarStatus}
                             </span>
                           </div>
                         </button>

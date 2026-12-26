@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import {
   Layers,
   Bell,
@@ -14,6 +14,7 @@ import {
 import type { StudentProfile } from '../student-courses-data'
 import { getRoleHomePath, useAuth } from '../../auth/auth-context'
 import { formatUserRoleVietnamese } from '../../auth/vietnamese-messages'
+import { notificationApi, type NotificationItem } from '../../../services/notificationApi'
 
 export type StudentNavActivePage = 'my-courses' | 'other-courses' | 'ebook' | 'workshop'
 
@@ -23,6 +24,18 @@ interface StudentHeaderProps {
   activePage?: StudentNavActivePage
 }
 
+function formatNotificationTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime()
+  const minutes = Math.floor(diffMs / 60_000)
+  if (minutes < 1) return 'Vừa xong'
+  if (minutes < 60) return `${minutes} phút trước`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} giờ trước`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days} ngày trước`
+  return new Date(iso).toLocaleDateString('vi-VN')
+}
+
 export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout, activePage = 'my-courses' }) => {
   const [showNotifications, setShowNotifications] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
@@ -30,8 +43,60 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showDrawerNotifications, setShowDrawerNotifications] = useState(false)
 
-  const { user, logout } = useAuth()
+  const { user, accessToken, refreshSession, logout } = useAuth()
   const homeHref = getRoleHomePath(user?.role)
+
+  const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [loadingNotifications, setLoadingNotifications] = useState(false)
+
+  const refreshToken = useCallback(async () => (await refreshSession()).accessToken, [refreshSession])
+
+  const loadNotifications = useCallback(async () => {
+    if (!accessToken) return
+    setLoadingNotifications(true)
+    try {
+      const result = await notificationApi.list(accessToken, refreshToken)
+      setNotifications(result.notifications)
+      setUnreadCount(result.unread_count)
+    } catch {
+      // Không chặn lỗi thông báo — giữ nguyên UI
+    } finally {
+      setLoadingNotifications(false)
+    }
+  }, [accessToken, refreshToken])
+
+  // Tải thông báo khi mở trang và làm mới định kỳ mỗi 60 giây
+  useEffect(() => {
+    if (!accessToken) return
+    void loadNotifications()
+    const interval = window.setInterval(() => void loadNotifications(), 60_000)
+    return () => window.clearInterval(interval)
+  }, [accessToken, loadNotifications])
+
+  const handleMarkAllRead = async () => {
+    if (!accessToken) return
+    try {
+      await notificationApi.markAllRead(accessToken, refreshToken)
+      setNotifications((prev) => prev.map((item) => ({ ...item, is_read: true })))
+      setUnreadCount(0)
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleMarkOneRead = async (item: NotificationItem) => {
+    if (!accessToken || item.is_read) return
+    try {
+      await notificationApi.markRead(item.id, accessToken, refreshToken)
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      )
+      setUnreadCount((prev) => Math.max(0, prev - 1))
+    } catch {
+      // ignore
+    }
+  }
 
   const displayName = user?.fullName || student?.name || 'Học viên'
   const displayEmail = user?.email || student?.email || ''
@@ -74,31 +139,14 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
     }
   }
 
-  const notifications = [
-    {
-      id: '1',
-      title: 'Nhắc nhở học tập',
-      message: 'Bạn có bài học tiếp theo trong khóa Ngữ pháp tiếng Anh.',
-      time: '15 phút trước',
-      unread: true,
-    },
-    {
-      id: '2',
-      title: 'Phân tích AI hoàn tất',
-      message: 'Đã cập nhật 3 điểm cần cải thiện trong phần phát âm.',
-      time: '2 giờ trước',
-      unread: true,
-    },
-    {
-      id: '3',
-      title: 'Kỷ lục chuỗi ngày',
-      message: 'Chúc mừng bạn đã đạt chuỗi 14 ngày học liên tiếp!',
-      time: 'Hôm qua',
-      unread: false,
-    },
-  ]
-
-  const unreadCount = notifications.filter((n) => n.unread).length
+  const handleOpenNotifications = () => {
+    setShowNotifications((prev) => {
+      const next = !prev
+      if (next) void loadNotifications()
+      return next
+    })
+    setShowProfileMenu(false)
+  }
 
   return (
     <>
@@ -151,10 +199,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
               <button
                 type="button"
                 className="student-notification-btn"
-                onClick={() => {
-                  setShowNotifications(!showNotifications)
-                  setShowProfileMenu(false)
-                }}
+                onClick={handleOpenNotifications}
                 aria-label="Thông báo"
               >
                 <Bell size={17} />
@@ -168,29 +213,53 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
                     <h4 className="text-xs font-bold text-ink-900 uppercase tracking-wider">
                       Thông báo mới
                     </h4>
-                    <span className="text-[11px] text-brand-600 font-semibold cursor-pointer hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => void handleMarkAllRead()}
+                      className="text-[11px] text-brand-600 font-semibold cursor-pointer hover:underline"
+                    >
                       Đánh dấu đã đọc
-                    </span>
+                    </button>
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    {notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        className={`p-2.5 rounded-xl transition-colors ${
-                          n.unread ? 'bg-brand-50/70' : 'bg-gray-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-xs font-bold text-ink-900">
-                          <span>{n.title}</span>
-                          <span className="text-[10px] text-ink-400 font-normal">
-                            {n.time}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-ink-500 mt-0.5 leading-snug">
-                          {n.message}
-                        </p>
-                      </div>
-                    ))}
+                    {loadingNotifications && notifications.length === 0 ? (
+                      <p className="p-3 text-center text-[11px] text-ink-400">
+                        Đang tải thông báo…
+                      </p>
+                    ) : notifications.length === 0 ? (
+                      <p className="p-3 text-center text-[11px] text-ink-400">
+                        Chưa có thông báo nào.
+                      </p>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          type="button"
+                          key={n.id}
+                          onClick={() => {
+                            void handleMarkOneRead(n)
+                            if (n.link) {
+                              setShowNotifications(false)
+                              window.location.assign(n.link)
+                            }
+                          }}
+                          className={`p-2.5 rounded-xl text-left transition-colors ${
+                            n.is_read ? 'bg-gray-50' : 'bg-brand-50/70'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-xs font-bold text-ink-900">
+                            <span>{n.title}</span>
+                            <span className="text-[10px] text-ink-400 font-normal">
+                              {formatNotificationTime(n.created_at)}
+                            </span>
+                          </div>
+                          {n.body && (
+                            <p className="text-[11px] text-ink-500 mt-0.5 leading-snug whitespace-pre-line">
+                              {n.body}
+                            </p>
+                          )}
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
@@ -403,20 +472,38 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
                   <span>Thông báo mới ({unreadCount})</span>
                 </div>
                 <div className="student-drawer-notifications-list">
-                  {notifications.map((item) => (
-                    <div
-                      key={item.id}
-                      className={`student-drawer-notification-item ${
-                        item.unread ? 'unread' : ''
-                      }`}
-                    >
-                      <div className="student-drawer-notification-top">
-                        <span className="student-drawer-notification-title">{item.title}</span>
-                        <span className="student-drawer-notification-time">{item.time}</span>
-                      </div>
-                      <p className="student-drawer-notification-msg">{item.message}</p>
-                    </div>
-                  ))}
+                  {notifications.length === 0 ? (
+                    <p className="px-3 py-3 text-[11px] text-ink-400">Chưa có thông báo nào.</p>
+                  ) : (
+                    notifications.map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className={`student-drawer-notification-item ${
+                          item.is_read ? '' : 'unread'
+                        }`}
+                        onClick={() => {
+                          void handleMarkOneRead(item)
+                          if (item.link) {
+                            setDrawerOpen(false)
+                            window.location.assign(item.link)
+                          }
+                        }}
+                      >
+                        <div className="student-drawer-notification-top">
+                          <span className="student-drawer-notification-title">{item.title}</span>
+                          <span className="student-drawer-notification-time">
+                            {formatNotificationTime(item.created_at)}
+                          </span>
+                        </div>
+                        {item.body && (
+                          <p className="student-drawer-notification-msg whitespace-pre-line">
+                            {item.body}
+                          </p>
+                        )}
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
             )}

@@ -7,6 +7,8 @@ export interface ExerciseMetaRow {
   title: string
   max_score: number
   time_limit_minutes: number | null
+  due_date: string | null
+  course_slug: string | null
 }
 
 export interface EnrolledStudentRow {
@@ -18,6 +20,7 @@ export interface EnrolledStudentRow {
 export interface AttemptRow {
   id: string
   student_id: string
+  exercise_id?: string
   started_at: string
   submitted_at: string | null
   score: number | null
@@ -36,7 +39,7 @@ export class GradingRepository {
   async findExerciseMeta(exerciseId: string): Promise<ExerciseMetaRow | null> {
     const { data, error } = await this.getClient()
       .from('exercises')
-      .select('id, course_id, title, max_score, time_limit_minutes')
+      .select('id, course_id, title, max_score, time_limit_minutes, due_date')
       .eq('id', exerciseId)
       .maybeSingle()
 
@@ -44,13 +47,23 @@ export class GradingRepository {
       throw new Error(`Không thể tải thông tin bài tập: ${error.message}`, { cause: error })
     }
     if (!data) return null
+
+    const courseId = data.course_id as string
+    const { data: course } = await this.getClient()
+      .from('courses')
+      .select('slug')
+      .eq('id', courseId)
+      .maybeSingle()
+
     return {
       id: data.id as string,
-      course_id: data.course_id as string,
+      course_id: courseId,
       title: data.title as string,
       max_score: Number(data.max_score ?? 10),
       time_limit_minutes:
         typeof data.time_limit_minutes === 'number' ? data.time_limit_minutes : null,
+      due_date: typeof data.due_date === 'string' ? data.due_date : null,
+      course_slug: typeof course?.slug === 'string' ? course.slug : null,
     }
   }
 
@@ -95,10 +108,48 @@ export class GradingRepository {
   }
 
   async listAttemptsForExercise(exerciseId: string): Promise<AttemptRow[]> {
+    return this.listAttemptsForExercises([exerciseId])
+  }
+
+  /** Tất cả bài tập cấp khóa học kèm tên khóa học (cho hàng chờ chấm tổng hợp) */
+  async listExercisesWithCourse(): Promise<
+    Array<{ id: string; title: string; course_id: string; due_date: string | null; course_title: string }>
+  > {
+    const { data, error } = await this.getClient()
+      .from('exercises')
+      .select('id, title, course_id, due_date, courses (title)')
+      .is('lesson_id', null)
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      throw new Error(`Không thể tải danh sách bài tập: ${error.message}`, { cause: error })
+    }
+
+    return (data ?? []).map((row) => {
+      const typed = row as {
+        id: string
+        title: string
+        course_id: string
+        due_date?: string | null
+        courses?: { title?: string } | Array<{ title?: string }> | null
+      }
+      const course = Array.isArray(typed.courses) ? typed.courses[0] : typed.courses
+      return {
+        id: typed.id,
+        title: typed.title,
+        course_id: typed.course_id,
+        due_date: typeof typed.due_date === 'string' ? typed.due_date : null,
+        course_title: course?.title ?? '',
+      }
+    })
+  }
+
+  async listAttemptsForExercises(exerciseIds: string[]): Promise<AttemptRow[]> {
+    if (exerciseIds.length === 0) return []
     const { data, error } = await this.getClient()
       .from('exercise_attempts')
-      .select('id, student_id, started_at, submitted_at, score, status')
-      .eq('exercise_id', exerciseId)
+      .select('id, student_id, exercise_id, started_at, submitted_at, score, status')
+      .in('exercise_id', exerciseIds)
       .order('submitted_at', { ascending: false, nullsFirst: false })
       .order('started_at', { ascending: false })
 
@@ -111,6 +162,7 @@ export class GradingRepository {
       return {
         id: String(row.id),
         student_id: String(row.student_id),
+        exercise_id: row.exercise_id ? String(row.exercise_id) : undefined,
         started_at: String(row.started_at),
         submitted_at: typeof row.submitted_at === 'string' ? row.submitted_at : null,
         score: row.score !== null && row.score !== undefined ? Number(row.score) : null,
@@ -228,6 +280,7 @@ export class GradingRepository {
     student_name: string
     exercise_id: string
     exercise_title: string
+    course_slug: string | null
   } | null> {
     const client = this.getClient()
     const { data: sub, error } = await client
@@ -256,10 +309,21 @@ export class GradingRepository {
         .maybeSingle(),
       client
         .from('exercises')
-        .select('id, title')
+        .select('id, title, course_id')
         .eq('id', attempt.exercise_id)
         .maybeSingle(),
     ])
+
+    let courseSlug: string | null = null
+    const courseId = (exercise as { course_id?: string } | null)?.course_id
+    if (courseId) {
+      const { data: course } = await client
+        .from('courses')
+        .select('slug')
+        .eq('id', courseId)
+        .maybeSingle()
+      courseSlug = typeof course?.slug === 'string' ? course.slug : null
+    }
 
     return {
       id: String(sub.id),
@@ -271,6 +335,7 @@ export class GradingRepository {
       ),
       exercise_id: String(attempt.exercise_id),
       exercise_title: String((exercise as { title?: string } | null)?.title ?? 'Bài tập'),
+      course_slug: courseSlug,
     }
   }
 

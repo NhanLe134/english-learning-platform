@@ -198,6 +198,20 @@ export function MultipleChoiceQuestionForm({
           Thêm phương án
         </button>
       </div>
+
+      {/* Bản dịch tiếng Việt của đáp án đúng (hiển thị khi học viên xem lại bài) */}
+      <label className="block">
+        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#6B7076]">
+          Nghĩa tiếng Việt của đáp án đúng (tuỳ chọn — hiển thị khi xem lại bài)
+        </span>
+        <input
+          type="text"
+          value={question.correctAnswerTranslation ?? ''}
+          onChange={(e) => onChange({ ...question, correctAnswerTranslation: e.target.value })}
+          placeholder="VD: articulate → phát âm rõ ràng"
+          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+        />
+      </label>
     </div>
   )
 }

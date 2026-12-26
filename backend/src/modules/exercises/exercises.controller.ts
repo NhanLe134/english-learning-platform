@@ -156,6 +156,21 @@ export class ExercisesController {
     }
   }
 
+  async getMyAttemptHistory(
+    request: Request,
+    response: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = getAuthUser(response)
+      const courseId = String(request.params.courseId ?? '')
+      const data = await exercisesService.getStudentAttemptHistory(courseId, user)
+      response.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, response, next)
+    }
+  }
+
   async getDetail(request: Request, response: Response, next: NextFunction): Promise<void> {
     try {
       const user = getAuthUser(response)
@@ -257,6 +272,65 @@ export class ExercisesController {
     await proxyGoogleDriveAudioStream(request, response, next, () => {
       return exercisesService.resolveAudioPreviewStream(token).downloadUrl
     })
+  }
+
+  async createExerciseAudioStreamToken(
+    request: Request,
+    response: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = getAuthUser(response)
+      const exerciseId = String(request.params.exerciseId ?? '')
+      const result = await exercisesService.createExerciseAudioStreamToken(exerciseId, user)
+      response.setHeader('Cache-Control', 'private, no-store, max-age=0')
+      response.status(200).json({ success: true, data: result })
+    } catch (error) {
+      handleError(error, response, next)
+    }
+  }
+
+  async getReadingHighlights(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = getAuthUser(response)
+      const exerciseId = String(request.params.exerciseId ?? '')
+      const data = await exercisesService.getStudentReadingHighlights(exerciseId, user)
+      response.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, response, next)
+    }
+  }
+
+  async saveReadingHighlights(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = getAuthUser(response)
+      const exerciseId = String(request.params.exerciseId ?? '')
+      const data = await exercisesService.saveStudentReadingHighlights(exerciseId, user, request.body)
+      response.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, response, next)
+    }
+  }
+
+  async createSectionAudioStreamToken(
+    request: Request,
+    response: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = getAuthUser(response)
+      const exerciseId = String(request.params.exerciseId ?? '')
+      const sectionId = String(request.params.sectionId ?? '')
+      const result = await exercisesService.createSectionAudioStreamToken(
+        exerciseId,
+        sectionId,
+        user
+      )
+      response.setHeader('Cache-Control', 'private, no-store, max-age=0')
+      response.status(200).json({ success: true, data: result })
+    } catch (error) {
+      handleError(error, response, next)
+    }
   }
 
   async createQuestionAudioStreamToken(

@@ -68,9 +68,27 @@ export interface ExerciseGradingOverview {
     title: string
     max_score: number
     time_limit_minutes: number | null
+    due_date: string | null
   }
   stats: ExerciseSubmissionStats
   students: StudentOverviewRow[]
+}
+
+/** Một dòng trong hàng chờ chấm: bài nộp mới nhất của 1 học viên cho 1 bài tập (mọi khóa học) */
+export interface GradingQueueItem {
+  course_id: string
+  course_title: string
+  exercise_id: string
+  exercise_title: string
+  due_date: string | null
+  student_id: string
+  full_name: string
+  email: string
+  status: StudentExerciseStatus
+  attempt_id: string
+  attempt_score: number | null
+  submitted_at: string | null
+  submissions: StudentSubmissionDetail[]
 }
 
 export interface ReviewSubmissionInput {
@@ -86,6 +104,7 @@ export interface ReviewSubmissionResult {
   feedback: string
   attempt_status: string
   email_sent: boolean
+  notification_created: boolean
 }
 
 export interface RemindStudentsResult {

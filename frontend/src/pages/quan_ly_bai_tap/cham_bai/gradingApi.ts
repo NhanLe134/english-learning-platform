@@ -70,6 +70,23 @@ export interface ExerciseGradingOverview {
   students: StudentOverviewRow[]
 }
 
+/** Một dòng trong hàng chờ chấm (mọi khóa học) */
+export interface GradingQueueItem {
+  course_id: string
+  course_title: string
+  exercise_id: string
+  exercise_title: string
+  due_date: string | null
+  student_id: string
+  full_name: string
+  email: string
+  status: StudentExerciseStatus
+  attempt_id: string
+  attempt_score: number | null
+  submitted_at: string | null
+  submissions: StudentSubmissionDetail[]
+}
+
 interface ApiResponse<T> {
   success: boolean
   message?: string
@@ -106,6 +123,20 @@ async function authenticatedRequest<T>(
 }
 
 export const gradingApi = {
+  async getQueue(
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<GradingQueueItem[]> {
+    const res = await authenticatedRequest<GradingQueueItem[]>(
+      '/queue',
+      { method: 'GET' },
+      accessToken,
+      refreshAccessToken
+    )
+    if (!res.data) throw new Error('Không tải được hàng chờ chấm.')
+    return res.data
+  },
+
   async getOverview(
     courseId: string,
     exerciseId: string,

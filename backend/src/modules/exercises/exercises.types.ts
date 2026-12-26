@@ -5,6 +5,26 @@ export type CourseExerciseQuestionType =
   | 'matching'
   | 'reorder'
   | 'speaking'
+  | 'writing'
+
+export type ExerciseSectionKind = 'listening' | 'reading'
+
+/** Một phần Listening (kèm audio) hoặc Reading (kèm bài đọc) trong bài tập. */
+export interface ExerciseSection {
+  id: string
+  kind: ExerciseSectionKind
+  title?: string
+  audio_url?: string
+  reading_passage?: string
+}
+
+export interface ExerciseSectionInput {
+  id?: string
+  kind: ExerciseSectionKind
+  title?: string
+  audio_url?: string
+  reading_passage?: string
+}
 export type ReorderSplitMode = 'word' | 'phrase'
 
 export interface AuthenticatedExerciseUser {
@@ -23,10 +43,14 @@ export interface MultipleChoiceQuestionData {
   options: string[]
   allow_multiple: boolean
   correct_indices: number[]
+  correct_answer_translation?: string
+  section_id?: string
 }
 
 export interface FillBlankItem {
   accepted_answers: string[]
+  /** Bản dịch tiếng Việt tương ứng từng đáp án (hiển thị khi xem lại bài sau khi nộp). */
+  translations?: string[]
 }
 
 export interface FillBlankQuestionData {
@@ -37,6 +61,8 @@ export interface FillBlankQuestionData {
   points: number
   blanks: FillBlankItem[]
   case_sensitive: boolean
+  audio_url?: string
+  section_id?: string
 }
 
 export interface MatchingPairData {
@@ -83,12 +109,24 @@ export interface SpeakingQuestionData {
   prompt_note?: string
 }
 
+export interface WritingQuestionData {
+  id: string
+  sort_order: number
+  question_type: 'writing'
+  content: string
+  points: number
+  image_url?: string
+  word_limit_min?: number
+  word_limit_max?: number
+}
+
 export type ExerciseQuestionAdminView =
   | MultipleChoiceQuestionData
   | FillBlankQuestionData
   | MatchingQuestionData
   | ReorderQuestionData
   | SpeakingQuestionData
+  | WritingQuestionData
 
 export interface MultipleChoiceQuestionStudentView {
   id: string
@@ -100,6 +138,8 @@ export interface MultipleChoiceQuestionStudentView {
   audio_url?: string
   options: string[]
   allow_multiple: boolean
+  correct_answer_translation?: string
+  section_id?: string
 }
 
 export interface FillBlankQuestionStudentView {
@@ -110,6 +150,8 @@ export interface FillBlankQuestionStudentView {
   points: number
   blank_count: number
   case_sensitive: boolean
+  audio_url?: string
+  section_id?: string
 }
 
 export interface MatchingQuestionStudentView {
@@ -145,12 +187,24 @@ export interface SpeakingQuestionStudentView {
   prompt_note?: string
 }
 
+export interface WritingQuestionStudentView {
+  id: string
+  sort_order: number
+  question_type: 'writing'
+  content: string
+  points: number
+  image_url?: string
+  word_limit_min?: number
+  word_limit_max?: number
+}
+
 export type ExerciseQuestionStudentView =
   | MultipleChoiceQuestionStudentView
   | FillBlankQuestionStudentView
   | MatchingQuestionStudentView
   | ReorderQuestionStudentView
   | SpeakingQuestionStudentView
+  | WritingQuestionStudentView
 
 export interface CourseExerciseSummary {
   id: string
@@ -158,11 +212,17 @@ export interface CourseExerciseSummary {
   title: string
   description: string | null
   time_limit_minutes: number | null
+  due_date: string | null
+  audio_url?: string | null
+  reading_passage?: string | null
+  sections?: ExerciseSection[]
   max_score: number
   status: ExerciseStatus
   question_count: number
   multiple_choice_count: number
   fill_blank_count: number
+  speaking_count: number
+  writing_count: number
   completed?: boolean
   created_at: string
   updated_at: string
@@ -185,14 +245,18 @@ export interface MultipleChoiceQuestionInput {
   allow_multiple?: boolean
   options: string[]
   correct_indices: number[]
+  correct_answer_translation?: string
+  section_id?: string
 }
 
 export interface FillBlankQuestionInput {
   question_type: 'fill_blank'
   content: string
   points?: number
-  blanks: Array<{ accepted_answers: string[] }>
+  blanks: Array<{ accepted_answers: string[]; translations?: string[] }>
   case_sensitive?: boolean
+  audio_url?: string
+  section_id?: string
 }
 
 export interface MatchingQuestionInput {
@@ -231,20 +295,45 @@ export interface SpeakingQuestionInput {
   prompt_note?: string
 }
 
+export interface WritingQuestionInput {
+  question_type: 'writing'
+  content: string
+  points?: number
+  image_url?: string
+  word_limit_min?: number
+  word_limit_max?: number
+}
+
 export type ExerciseQuestionInput =
   | MultipleChoiceQuestionInput
   | FillBlankQuestionInput
   | MatchingQuestionInput
   | ReorderQuestionInput
   | SpeakingQuestionInput
+  | WritingQuestionInput
 
 export interface SaveCourseExerciseInput {
   title: string
   description?: string | null
   time_limit_minutes?: number | null
+  due_date?: string | null
+  audio_url?: string | null
+  reading_passage?: string | null
+  sections?: ExerciseSectionInput[]
   max_score?: number
   status?: ExerciseStatus
   questions: ExerciseQuestionInput[]
+}
+
+/** Một vùng highlight của học viên trên bài đọc (offset theo ký tự trong reading_passage). */
+export interface ReadingHighlightRange {
+  start: number
+  end: number
+  color?: string
+}
+
+export interface SaveReadingHighlightsInput {
+  highlights: ReadingHighlightRange[]
 }
 
 export interface MultipleChoiceAnswerSubmission {
@@ -272,12 +361,18 @@ export interface SpeakingAnswerSubmission {
   audio_url: string
 }
 
+export interface WritingAnswerSubmission {
+  question_id: string
+  text_content: string
+}
+
 export type ExerciseAnswerSubmission =
   | MultipleChoiceAnswerSubmission
   | FillBlankAnswerSubmission
   | MatchingAnswerSubmission
   | ReorderAnswerSubmission
   | SpeakingAnswerSubmission
+  | WritingAnswerSubmission
 
 export interface SubmitCourseExerciseQuestionResult {
   question_id: string
@@ -288,6 +383,9 @@ export interface SubmitCourseExerciseQuestionResult {
   max_points: number
   correct_indices?: number[]
   accepted_answers_per_blank?: string[][]
+  accepted_answer_translations_per_blank?: string[][]
+  correct_answer_translation?: string
+  word_count?: number
 }
 
 export interface SubmitCourseExerciseResult {
@@ -300,4 +398,43 @@ export interface SubmitCourseExerciseResult {
   passed: boolean
   attempt_saved: boolean
   results: SubmitCourseExerciseQuestionResult[]
+}
+
+/** Bài nộp Writing/Speaking của học viên trong 1 lượt làm bài (kèm nhận xét của giáo viên nếu có) */
+export interface StudentManualSubmissionView {
+  submission_id: string
+  question_id: string
+  question_type: 'writing' | 'speaking'
+  text_content: string | null
+  file_url: string | null
+  word_count: number | null
+  status: string
+  review: { score: number; feedback: string } | null
+}
+
+/** Dòng lịch sử: lượt nộp mới nhất của học viên cho 1 bài tập */
+export interface StudentAttemptHistoryRow {
+  exercise_id: string
+  attempt_id: string
+  submitted_at: string
+  attempt_status: string
+  auto_score: number | null
+  due_date: string | null
+  manual_submissions: StudentManualSubmissionView[]
+}
+
+export type StudentExerciseAttemptStatus =
+  | 'not_submitted'
+  | 'submitted'
+  | 'pending_review'
+  | 'graded'
+  | 'late'
+  | 'revision_requested'
+
+export interface StudentAttemptHistory extends Omit<StudentAttemptHistoryRow, 'due_date'> {
+  student_status: StudentExerciseAttemptStatus
+  /** Điểm do giáo viên nhập khi chấm (nếu đã chấm) */
+  teacher_score: number | null
+  /** Nhận xét của giáo viên (gộp nếu bài có nhiều câu Writing/Speaking) */
+  teacher_feedback: string | null
 }

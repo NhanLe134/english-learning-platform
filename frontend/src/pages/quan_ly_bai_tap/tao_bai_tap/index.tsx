@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
   BookOpen,
   CheckCircle2,
+  Clock,
+  Headphones,
   LoaderCircle,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react'
 import { useAuth } from '../../auth/auth-context'
 import { courseApi } from '../../courses/services/courseApi'
@@ -15,18 +18,27 @@ import { courseCatalogApi } from '../../courses/services/courseCatalogApi'
 import { Sidebar } from '../../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../../quan_ly_nguoi_dung/components/TopHeader'
 import { exerciseApi } from '../services/exerciseApi'
+import {
+  clearTeacherFormDraft,
+  formatDraftSavedAt,
+  readTeacherFormDraft,
+  writeTeacherFormDraft,
+} from '../services/teacherFormDraft'
 import type { ExerciseQuestionInput, SaveCourseExerciseInput } from '../types'
+import { uploadAudioFile, validateAudioBeforeUpload } from '../../../services/uploadApi'
 import { FillBlankQuestionForm } from './components/FillBlankQuestionForm'
 import { MatchingQuestionForm } from './components/MatchingQuestionForm'
 import { MultipleChoiceQuestionForm } from './components/MultipleChoiceQuestionForm'
 import { SentenceOrderQuestionForm } from './components/SentenceOrderQuestionForm'
 import { SpeakingQuestionForm } from './components/SpeakingQuestionForm'
+import { WritingQuestionForm } from './components/WritingQuestionForm'
 import {
   createEmptyFillBlankQuestion,
   createEmptyMatchingQuestion,
   createEmptyMultipleChoiceQuestion,
   createEmptySentenceOrderQuestion,
   createEmptySpeakingQuestion,
+  createEmptyWritingQuestion,
   shuffleTokens,
   splitSentenceTokens,
   validateExerciseBeforeSave,
@@ -74,6 +86,12 @@ const QUESTION_TYPE_OPTIONS: QuestionTypeCardOption[] = [
     description: 'Thu âm trực tiếp qua micro & nhận lời phê GV',
     implemented: true,
   },
+  {
+    type: 'writing',
+    title: 'Writing (Viết)',
+    description: 'Viết bài theo đề, đính kèm ảnh & giới hạn số từ, GV chấm và nhận xét',
+    implemented: true,
+  },
 ]
 
 function createEmptyQuestionByType(type: ImplementedQuestionType): ExerciseQuestionDraft {
@@ -81,6 +99,7 @@ function createEmptyQuestionByType(type: ImplementedQuestionType): ExerciseQuest
   if (type === 'fill_blank') return createEmptyFillBlankQuestion()
   if (type === 'matching') return createEmptyMatchingQuestion()
   if (type === 'speaking') return createEmptySpeakingQuestion()
+  if (type === 'writing') return createEmptyWritingQuestion()
   return createEmptySentenceOrderQuestion()
 }
 
@@ -95,10 +114,18 @@ function readQueryParams(): { courseId: string; courseName: string; exerciseId: 
 
 function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
   if (question.type === 'multiple_choice') {
-    return !question.label.trim() && question.options.every((opt) => !opt.trim())
+    return (
+      !question.label.trim() &&
+      question.options.every((opt) => !opt.trim()) &&
+      !question.correctAnswerTranslation?.trim()
+    )
   }
   if (question.type === 'fill_blank') {
-    return !question.label.trim() && question.blanks.every((b) => b.acceptedAnswers.length === 0)
+    return (
+      !question.label.trim() &&
+      question.blanks.every((b) => b.acceptedAnswers.length === 0) &&
+      !question.audioUrl?.trim()
+    )
   }
   if (question.type === 'matching') {
     return question.pairs.every(
@@ -118,29 +145,78 @@ function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
       !question.audioUrl?.trim()
     )
   }
+  if (question.type === 'writing') {
+    return !question.label.trim() && !question.imageUrl?.trim()
+  }
   return !question.label.trim() && !question.imageUrl?.trim() && !question.sampleAudioUrl?.trim()
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function TaoBaiTapPage() {
-  const { accessToken, refreshSession } = useAuth()
+  const { accessToken, refreshSession, user } = useAuth()
   const initialQuery = readQueryParams()
   const courseId = initialQuery.courseId
   const initialValidExerciseId = UUID_REGEX.test(initialQuery.exerciseId)
     ? initialQuery.exerciseId
     : null
 
+  // Chỉ khôi phục autosave khi tạo mới (không có exerciseId trên URL)
+  const savedDraft = initialValidExerciseId
+    ? null
+    : readTeacherFormDraft<{
+        exerciseTitle: string
+        selectedType: string
+        questions: unknown
+        timeLimitEnabled: boolean
+        timeLimitMinutes: string
+        dueDateEnabled: boolean
+        dueDate: string
+        exerciseAudioUrl: string
+        readingPassage: string
+        savedAt: string
+      }>(user?.id, courseId, 'new')
+
   const [savedExerciseId, setSavedExerciseId] = useState<string | null>(initialValidExerciseId)
   const [courseName, setCourseName] = useState(initialQuery.courseName)
-  const [exerciseTitle, setExerciseTitle] = useState('')
-  const [selectedType, setSelectedType] = useState<ImplementedQuestionType>('matching')
-  const [questions, setQuestions] = useState<ExerciseQuestionDraft[]>(() => [
-    createEmptyMatchingQuestion(),
-  ])
+  const [exerciseTitle, setExerciseTitle] = useState(savedDraft?.exerciseTitle ?? '')
+  const [selectedType, setSelectedType] = useState<ImplementedQuestionType>(
+    savedDraft?.selectedType && savedDraft.selectedType !== 'writing'
+      ? (savedDraft.selectedType as ImplementedQuestionType)
+      : 'matching'
+  )
+  const [questions, setQuestions] = useState<ExerciseQuestionDraft[]>(() => {
+    const stored = savedDraft?.questions
+    if (
+      Array.isArray(stored) &&
+      stored.length > 0 &&
+      stored.every(
+        (item) =>
+          item &&
+          typeof item === 'object' &&
+          typeof (item as { id?: unknown }).id === 'string' &&
+          typeof (item as { type?: unknown }).type === 'string'
+      )
+    ) {
+      return stored as ExerciseQuestionDraft[]
+    }
+    return [createEmptyMatchingQuestion()]
+  })
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [formSuccess, setFormSuccess] = useState<string | null>(null)
+  const [draftSavedAt, setDraftSavedAt] = useState(savedDraft?.savedAt)
+
+  // Thiết lập chung của bài tập: thời gian làm bài, hạn nộp, audio Listening
+  const [timeLimitEnabled, setTimeLimitEnabled] = useState(savedDraft?.timeLimitEnabled ?? false)
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState(savedDraft?.timeLimitMinutes ?? '')
+  const [dueDateEnabled, setDueDateEnabled] = useState(savedDraft?.dueDateEnabled ?? false)
+  const [dueDate, setDueDate] = useState(savedDraft?.dueDate ?? '')
+  const [exerciseAudioUrl, setExerciseAudioUrl] = useState(savedDraft?.exerciseAudioUrl ?? '')
+  const [exerciseAudioName, setExerciseAudioName] = useState('')
+  const [uploadingAudio, setUploadingAudio] = useState(false)
+  const audioInputRef = useRef<HTMLInputElement>(null)
+  const [readingPassage, setReadingPassage] = useState(savedDraft?.readingPassage ?? '')
 
   // Tải chi tiết bài tập nếu đang chỉnh sửa (?exerciseId=<uuid>)
   useEffect(() => {
@@ -155,6 +231,13 @@ export function TaoBaiTapPage() {
         )
         if (cancelled) return
         setExerciseTitle(detail.title)
+        setTimeLimitEnabled(detail.time_limit_minutes !== null)
+        setTimeLimitMinutes(detail.time_limit_minutes !== null ? String(detail.time_limit_minutes) : '')
+        setDueDateEnabled(Boolean(detail.due_date))
+        setDueDate(detail.due_date ? detail.due_date.slice(0, 16) : '')
+        setExerciseAudioUrl(detail.audio_url ?? '')
+        if (detail.audio_url) setExerciseAudioName('')
+        setReadingPassage(detail.reading_passage ?? '')
         const mapped: ExerciseQuestionDraft[] = []
         for (const q of detail.questions) {
           if (q.question_type === 'multiple_choice') {
@@ -167,6 +250,9 @@ export function TaoBaiTapPage() {
               allowMultiple: Boolean(q.allow_multiple),
               options: q.options.length >= 2 ? [...q.options] : ['', ''],
               correctIndices: q.correct_indices ? [...q.correct_indices] : [0],
+              ...(q.correct_answer_translation
+                ? { correctAnswerTranslation: q.correct_answer_translation }
+                : {}),
             })
           } else if (q.question_type === 'fill_blank') {
             mapped.push({
@@ -176,8 +262,23 @@ export function TaoBaiTapPage() {
               caseSensitive: Boolean(q.case_sensitive),
               blanks:
                 q.blanks && q.blanks.length > 0
-                  ? q.blanks.map((b) => ({ acceptedAnswers: [...b.accepted_answers] }))
+                  ? q.blanks.map((b) => ({
+                      acceptedAnswers: [...b.accepted_answers],
+                      ...(b.translations && b.translations.some((t) => t)
+                        ? { translations: [...b.translations] }
+                        : {}),
+                    }))
                   : [{ acceptedAnswers: [] }],
+              ...(q.audio_url ? { audioUrl: q.audio_url } : {}),
+            })
+          } else if (q.question_type === 'writing') {
+            mapped.push({
+              id: q.id,
+              type: 'writing',
+              label: q.content,
+              imageUrl: q.image_url,
+              wordLimitMin: q.word_limit_min !== undefined ? String(q.word_limit_min) : '',
+              wordLimitMax: q.word_limit_max !== undefined ? String(q.word_limit_max) : '',
             })
           } else if (q.question_type === 'matching' && Array.isArray(q.pairs)) {
             mapped.push({
@@ -294,6 +395,50 @@ export function TaoBaiTapPage() {
 
   const visibleQuestions = questions.filter((q) => q.type === selectedType)
 
+  // #3 Card theo ngữ cảnh: Audio/Bài đọc chỉ hiện khi dạng câu hỏi phù hợp
+  const hasAudioRelevantQuestion = questions.some(
+    (q) =>
+      q.type === 'multiple_choice' || q.type === 'fill_blank' || q.type === 'sentence_order'
+  )
+  const hasReadingRelevantQuestion = questions.some(
+    (q) => q.type === 'multiple_choice' || q.type === 'fill_blank'
+  )
+  const showAudioCard = hasAudioRelevantQuestion || Boolean(exerciseAudioUrl.trim())
+  const showReadingCard = hasReadingRelevantQuestion || Boolean(readingPassage.trim())
+
+  // #4 Autosave nháp giáo viên (chỉ khi tạo mới): refresh/đóng trang không mất bài đang soạn
+  useEffect(() => {
+    if (initialValidExerciseId) return
+    const timer = window.setTimeout(() => {
+      writeTeacherFormDraft(user?.id, courseId, 'new', {
+        exerciseTitle,
+        selectedType,
+        questions,
+        timeLimitEnabled,
+        timeLimitMinutes,
+        dueDateEnabled,
+        dueDate,
+        exerciseAudioUrl,
+        readingPassage,
+      })
+      setDraftSavedAt(new Date().toISOString())
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [
+    initialValidExerciseId,
+    user?.id,
+    courseId,
+    exerciseTitle,
+    selectedType,
+    questions,
+    timeLimitEnabled,
+    timeLimitMinutes,
+    dueDateEnabled,
+    dueDate,
+    exerciseAudioUrl,
+    readingPassage,
+  ])
+
   const getEffectiveQuestions = () => {
     const nonEmpty = questions.filter((q) => !isPristineQuestion(q))
     return nonEmpty.length > 0 ? nonEmpty : visibleQuestions
@@ -348,6 +493,34 @@ export function TaoBaiTapPage() {
     setQuestions((prev) => prev.filter((item) => item.id !== questionId))
   }
 
+  const handleUploadExerciseAudio = async (file: File | null) => {
+    setFormError(null)
+    if (!file) return
+    try {
+      validateAudioBeforeUpload(file)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Tệp âm thanh không hợp lệ.')
+      return
+    }
+    setUploadingAudio(true)
+    try {
+      const refreshToken = async () => (await refreshSession()).accessToken
+      const uploaded = await uploadAudioFile(
+        file,
+        accessToken,
+        refreshToken,
+        'exercises/listening'
+      )
+      setExerciseAudioUrl(uploaded.url)
+      setExerciseAudioName(file.name)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Không thể tải âm thanh lên.')
+    } finally {
+      setUploadingAudio(false)
+      if (audioInputRef.current) audioInputRef.current.value = ''
+    }
+  }
+
   const handleSave = async (status: AdminExerciseStatus) => {
     if (saving) return
     if (!courseId) {
@@ -375,6 +548,9 @@ export function TaoBaiTapPage() {
           allow_multiple: q.allowMultiple,
           options: q.options.map((opt) => opt.trim()),
           correct_indices: q.correctIndices,
+          ...(q.correctAnswerTranslation?.trim()
+            ? { correct_answer_translation: q.correctAnswerTranslation.trim() }
+            : {}),
         }
       }
       if (q.type === 'fill_blank') {
@@ -384,8 +560,22 @@ export function TaoBaiTapPage() {
           points: 10,
           blanks: q.blanks.map((b) => ({
             accepted_answers: b.acceptedAnswers.map((a) => a.trim()).filter(Boolean),
+            ...(b.translations?.some((t) => t.trim())
+              ? { translations: b.translations.map((t) => t.trim()) }
+              : {}),
           })),
           case_sensitive: q.caseSensitive,
+          ...(q.audioUrl?.trim() ? { audio_url: q.audioUrl.trim() } : {}),
+        }
+      }
+      if (q.type === 'writing') {
+        return {
+          question_type: 'writing',
+          content: q.label.trim(),
+          points: 10,
+          ...(q.imageUrl?.trim() ? { image_url: q.imageUrl.trim() } : {}),
+          ...(q.wordLimitMin.trim() ? { word_limit_min: Number(q.wordLimitMin.trim()) } : {}),
+          ...(q.wordLimitMax.trim() ? { word_limit_max: Number(q.wordLimitMax.trim()) } : {}),
         }
       }
       if (q.type === 'matching') {
@@ -426,10 +616,42 @@ export function TaoBaiTapPage() {
       }
     })
 
+    // Kiểm tra thiết lập thời gian làm bài và hạn nộp trước khi lưu
+    let parsedTimeLimit: number | null = null
+    if (timeLimitEnabled) {
+      const parsed = Number(timeLimitMinutes.trim())
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 600) {
+        setFormError('Thời gian làm bài phải là số nguyên từ 1 đến 600 phút.')
+        setFormSuccess(null)
+        return
+      }
+      parsedTimeLimit = parsed
+    }
+    let parsedDueDate: string | null = null
+    if (dueDateEnabled) {
+      if (!dueDate.trim()) {
+        setFormError('Vui lòng chọn ngày giờ hạn nộp bài.')
+        setFormSuccess(null)
+        return
+      }
+      const parsed = new Date(dueDate)
+      if (Number.isNaN(parsed.getTime())) {
+        setFormError('Hạn nộp bài không hợp lệ.')
+        setFormSuccess(null)
+        return
+      }
+      parsedDueDate = parsed.toISOString()
+    }
+    const trimmedAudioUrl = exerciseAudioUrl.trim()
+    const trimmedReadingPassage = readingPassage.trim()
+
     const payload: SaveCourseExerciseInput = {
       title: exerciseTitle.trim(),
       description: null,
-      time_limit_minutes: null,
+      time_limit_minutes: parsedTimeLimit,
+      due_date: parsedDueDate,
+      ...(trimmedAudioUrl ? { audio_url: trimmedAudioUrl } : {}),
+      ...(trimmedReadingPassage ? { reading_passage: trimmedReadingPassage } : {}),
       max_score: 10,
       status,
       questions: questionInputs,
@@ -444,6 +666,8 @@ export function TaoBaiTapPage() {
         : await exerciseApi.createForCourse(courseId, payload, accessToken, refreshToken)
 
       setSavedExerciseId(saved.id)
+      // Lưu thành công → xóa bản nháp autosave
+      clearTeacherFormDraft(user?.id, courseId, 'new')
       setFormSuccess(
         status === 'published'
           ? 'Đã tạo bài tập cho khóa học thành công!'
@@ -484,6 +708,12 @@ export function TaoBaiTapPage() {
                 <h1 className="text-2xl font-bold tracking-tight text-[#17181C]">
                   Tạo bài tập mới
                 </h1>
+                {draftSavedAt && (
+                  <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                    ✓ Đã tự lưu nháp lúc {formatDraftSavedAt(draftSavedAt)} — thoát trang không mất
+                    bài
+                  </p>
+                )}
                 <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-1 text-xs font-medium text-[#3D4046]">
                   <BookOpen className="size-3.5 text-[#C8102E]" aria-hidden />
                   <span>
@@ -514,6 +744,139 @@ export function TaoBaiTapPage() {
                   className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 text-sm font-semibold text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:bg-white focus:ring-2 focus:ring-[#C8102E]/10"
                 />
               </div>
+
+              {/* Thiết lập chung: thời gian làm bài + hạn nộp */}
+              <div className="mt-5 grid grid-cols-1 gap-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 sm:grid-cols-2">
+                <div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#17181C]">
+                    <input
+                      type="checkbox"
+                      checked={timeLimitEnabled}
+                      onChange={(e) => setTimeLimitEnabled(e.target.checked)}
+                      className="size-4 rounded border-[#D1D5DB] accent-[#C8102E]"
+                    />
+                    <Clock className="size-3.5 text-[#C8102E]" aria-hidden />
+                    Giới hạn thời gian làm bài
+                  </label>
+                  {timeLimitEnabled && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={600}
+                        value={timeLimitMinutes}
+                        onChange={(e) => setTimeLimitMinutes(e.target.value)}
+                        placeholder="VD: 20"
+                        className="h-9 w-28 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#17181C] outline-none focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+                      />
+                      <span className="text-xs text-[#6B7076]">phút — hết giờ hệ thống tự động nộp bài</span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#17181C]">
+                    <input
+                      type="checkbox"
+                      checked={dueDateEnabled}
+                      onChange={(e) => setDueDateEnabled(e.target.checked)}
+                      className="size-4 rounded border-[#D1D5DB] accent-[#C8102E]"
+                    />
+                    Hạn nộp bài
+                  </label>
+                  {dueDateEnabled && (
+                    <div className="mt-2">
+                      <input
+                        type="datetime-local"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#17181C] outline-none focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+                      />
+                      <span className="ml-2 text-xs text-[#6B7076]">nộp trễ hạn sẽ bị đánh dấu</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Audio Listening cấp bài tập — chỉ hiện khi có câu hỏi dạng nghe được */}
+              {showAudioCard && (
+              <div className="mt-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#17181C]">
+                  <Headphones className="size-3.5 text-[#C8102E]" aria-hidden />
+                  Audio của bài tập (Listening) — tuỳ chọn
+                </label>
+                <p className="mt-1 text-[11px] text-[#6B7076]">
+                  Tải file audio lên (tối đa 10MB) hoặc dán link Google Drive. Học viên được nghe
+                  không giới hạn lần khi làm bài.
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <input
+                    ref={audioInputRef}
+                    type="file"
+                    accept="audio/*"
+                    className="hidden"
+                    onChange={(e) => void handleUploadExerciseAudio(e.target.files?.[0] ?? null)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => audioInputRef.current?.click()}
+                    disabled={uploadingAudio}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold text-[#17181C] transition-colors hover:border-[#C8102E] hover:bg-[#FEF1F2] hover:text-[#C8102E] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {uploadingAudio ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="size-3.5" />
+                    )}
+                    {uploadingAudio ? 'Đang tải lên…' : 'Tải file audio lên'}
+                  </button>
+                  <span className="text-[11px] text-[#9CA3AF]">hoặc</span>
+                  <input
+                    type="url"
+                    value={exerciseAudioUrl}
+                    onChange={(e) => {
+                      setExerciseAudioUrl(e.target.value)
+                      if (e.target.value.trim()) setExerciseAudioName('')
+                    }}
+                    placeholder="Dán link chia sẻ Google Drive..."
+                    className="h-9 min-w-0 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+                  />
+                </div>
+                {exerciseAudioName && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
+                    Đã tải lên: {exerciseAudioName}
+                  </p>
+                )}
+              </div>
+              )}
+
+              {/* Nội dung bài đọc Reading — chỉ hiện khi có trắc nghiệm/điền từ */}
+              {showReadingCard && (
+              <div className="mt-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+                <label
+                  htmlFor="tao-ex-reading-passage"
+                  className="block text-xs font-bold text-[#17181C]"
+                >
+                  Nội dung bài đọc (Reading) — tuỳ chọn
+                </label>
+                <p className="mt-1 text-[11px] text-[#6B7076]">
+                  Nhập/dán đoạn văn tiếng Anh. Học viên đọc bài và trả lời trắc nghiệm/điền từ bên
+                  dưới; có thể bôi đen (highlight) khi làm bài và lần sau xem lại vẫn thấy.
+                </p>
+                <textarea
+                  id="tao-ex-reading-passage"
+                  rows={6}
+                  maxLength={20000}
+                  value={readingPassage}
+                  onChange={(e) => setReadingPassage(e.target.value)}
+                  placeholder="VD: The Rise of Remote Work — Over the past three years, remote work has transformed..."
+                  className="mt-2 w-full rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-medium leading-relaxed text-[#17181C] outline-none placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+                />
+                <span className="mt-1 block text-right text-[10.5px] text-[#9CA3AF]">
+                  {readingPassage.length}/20000 ký tự
+                </span>
+              </div>
+              )}
 
               {formError && (
                 <div
@@ -702,7 +1065,9 @@ export function TaoBaiTapPage() {
                         ? 'VD: She gave a very ___ explanation of the new rule.'
                         : question.type === 'speaking'
                           ? 'Nhập đề bài luyện nói (Speaking)...'
-                          : 'VD: Nối thành ngữ'
+                          : question.type === 'writing'
+                            ? 'Nhập đề bài viết (Writing)... VD: Describe your hometown in 150–250 words.'
+                            : 'VD: Nối thành ngữ'
                   return (
                     <article
                       key={question.id}
@@ -786,6 +1151,13 @@ export function TaoBaiTapPage() {
                           onChange={handleUpdateQuestion}
                         />
                       )}
+
+                      {question.type === 'writing' && (
+                        <WritingQuestionForm
+                          question={question}
+                          onChange={handleUpdateQuestion}
+                        />
+                      )}
                     </article>
                   )
                 })}
@@ -803,7 +1175,9 @@ export function TaoBaiTapPage() {
                         ? 'Thêm câu hỏi điền từ'
                         : selectedType === 'speaking'
                           ? 'Thêm câu hỏi Speaking'
-                          : 'Thêm câu hỏi nối cặp'}
+                          : selectedType === 'writing'
+                            ? 'Thêm đề bài viết'
+                            : 'Thêm câu hỏi nối cặp'}
                   </span>
                 </button>
               </section>

@@ -371,24 +371,10 @@ export function QuanLyBaiTapPage() {
                             </span>
                           </div>
 
-                          {exercise.description && (
-                            <p className="line-clamp-2 text-xs text-ink-500">{exercise.description}</p>
-                          )}
-
                           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
                             <span className="rounded-md bg-slate-100 px-2 py-0.5 text-ink-800">
                               {exercise.question_count} câu hỏi ({exercise.max_score} điểm)
                             </span>
-                            {exercise.multiple_choice_count > 0 && (
-                              <span className="rounded-md border border-brand-100 bg-brand-50 px-2 py-0.5 text-brand-700">
-                                {exercise.multiple_choice_count} trắc nghiệm
-                              </span>
-                            )}
-                            {exercise.fill_blank_count > 0 && (
-                              <span className="rounded-md border border-blue-100 bg-blue-50 px-2 py-0.5 text-blue-700">
-                                {exercise.fill_blank_count} điền từ
-                              </span>
-                            )}
                           </div>
                         </div>
 

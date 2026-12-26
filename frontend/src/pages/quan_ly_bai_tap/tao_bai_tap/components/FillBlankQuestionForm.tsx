@@ -29,7 +29,11 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
           merged.push(item)
         }
       }
-      return { acceptedAnswers: merged }
+      const translations = blank.translations
+      return {
+        acceptedAnswers: merged,
+        ...(translations ? { translations } : {}),
+      }
     })
 
     onChange({ ...question, blanks: nextBlanks })
@@ -44,11 +48,26 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
   }
 
   const handleRemoveAnswer = (blankIdx: number, answerText: string) => {
-    const nextBlanks = question.blanks.map((blank, idx) =>
-      idx === blankIdx
-        ? { acceptedAnswers: blank.acceptedAnswers.filter((a) => a !== answerText) }
-        : blank
-    )
+    const nextBlanks = question.blanks.map((blank, idx) => {
+      if (idx !== blankIdx) return blank
+      const answerIdx = blank.acceptedAnswers.indexOf(answerText)
+      const translations = (blank.translations ?? []).filter((_, i) => i !== answerIdx)
+      return {
+        acceptedAnswers: blank.acceptedAnswers.filter((a) => a !== answerText),
+        ...(translations.length > 0 ? { translations } : {}),
+      }
+    })
+    onChange({ ...question, blanks: nextBlanks })
+  }
+
+  const handleTranslationChange = (blankIdx: number, value: string) => {
+    const nextBlanks = question.blanks.map((blank, idx) => {
+      if (idx !== blankIdx) return blank
+      const translations = [...(blank.translations ?? [])]
+      while (translations.length < blank.acceptedAnswers.length) translations.push('')
+      translations[0] = value
+      return { ...blank, translations }
+    })
     onChange({ ...question, blanks: nextBlanks })
   }
 
@@ -134,6 +153,18 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
               </button>
             </div>
 
+            {/* Bản dịch tiếng Việt hiển thị khi học viên xem lại bài sau khi nộp */}
+            <label className="mt-2.5 flex items-center gap-2 text-[11px] font-medium text-[#6B7076]">
+              <span className="shrink-0 font-semibold">Nghĩa tiếng Việt (hiển thị khi xem lại bài):</span>
+              <input
+                type="text"
+                value={blank.translations?.[0] ?? ''}
+                onChange={(e) => handleTranslationChange(blankIdx, e.target.value)}
+                placeholder="VD: đi, bước..."
+                className="h-8 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+              />
+            </label>
+
             {blank.acceptedAnswers.length > 0 ? (
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {blank.acceptedAnswers.map((ans) => (
@@ -172,6 +203,20 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
           Thêm chỗ trống
         </button>
       </div>
+
+      {/* Âm thanh đọc cả câu (Listening) — link Google Drive */}
+      <label className="block">
+        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#6B7076]">
+          Âm thanh đọc câu (tuỳ chọn — link Google Drive)
+        </span>
+        <input
+          type="url"
+          value={question.audioUrl ?? ''}
+          onChange={(e) => onChange({ ...question, audioUrl: e.target.value })}
+          placeholder="Dán link chia sẻ file audio Google Drive..."
+          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#17181C] outline-none placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#C8102E] focus:ring-2 focus:ring-[#C8102E]/10"
+        />
+      </label>
     </div>
   )
 }

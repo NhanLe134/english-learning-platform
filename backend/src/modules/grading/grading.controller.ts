@@ -36,6 +36,20 @@ export class GradingController {
     }
   }
 
+  async getGradingQueue(
+    _request: Request,
+    response: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = getAuthUser(response)
+      const data = await gradingService.getGradingQueue(user)
+      response.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, response, next)
+    }
+  }
+
   async reviewSubmission(
     request: Request,
     response: Response,

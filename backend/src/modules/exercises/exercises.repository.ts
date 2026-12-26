@@ -5,8 +5,11 @@ import type {
   CourseExerciseSummary,
   ExerciseQuestionAdminView,
   ExerciseQuestionInput,
+  ExerciseSection,
   ExerciseStatus,
   SaveCourseExerciseInput,
+  StudentAttemptHistoryRow,
+  StudentManualSubmissionView,
   SubmitCourseExerciseQuestionResult,
 } from './exercises.types.js'
 
@@ -21,6 +24,10 @@ interface ExerciseRow {
   title: string
   description: string | null
   time_limit_minutes: number | null
+  due_date: string | null
+  audio_url: string | null
+  reading_passage: string | null
+  sections: unknown
   max_score: number | string
   status: ExerciseStatus
   created_at: string
@@ -42,6 +49,37 @@ export class ExercisesRepository {
 
   private getClient() {
     return this.clientFactory()
+  }
+
+  /** Đọc danh sách phần Listening/Reading từ cột JSONB sections. */
+  private mapSections(raw: unknown): ExerciseSection[] {
+    if (!Array.isArray(raw)) return []
+    const sections: ExerciseSection[] = []
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue
+      const obj = item as Record<string, unknown>
+      const id = typeof obj.id === 'string' ? obj.id.trim() : ''
+      const kind = obj.kind
+      if (!id || (kind !== 'listening' && kind !== 'reading')) continue
+      const title =
+        typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined
+      const audioUrl =
+        typeof obj.audio_url === 'string' && obj.audio_url.trim()
+          ? obj.audio_url.trim()
+          : undefined
+      const readingPassage =
+        typeof obj.reading_passage === 'string' && obj.reading_passage.trim()
+          ? obj.reading_passage.trim()
+          : undefined
+      sections.push({
+        id,
+        kind,
+        ...(title ? { title } : {}),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
+        ...(readingPassage ? { reading_passage: readingPassage } : {}),
+      })
+    }
+    return sections
   }
 
   async findCourseAccess(
@@ -167,6 +205,15 @@ export class ExercisesRepository {
         typeof payload.audio_url === 'string' && payload.audio_url.trim()
           ? payload.audio_url.trim()
           : undefined
+      const correctAnswerTranslation =
+        typeof payload.correct_answer_translation === 'string' &&
+        payload.correct_answer_translation.trim()
+          ? payload.correct_answer_translation.trim()
+          : undefined
+      const sectionId =
+        typeof payload.section_id === 'string' && payload.section_id.trim()
+          ? payload.section_id.trim()
+          : undefined
 
       return {
         id: row.id,
@@ -179,6 +226,10 @@ export class ExercisesRepository {
         options,
         allow_multiple: allowMultiple,
         correct_indices: correctIndices,
+        ...(correctAnswerTranslation
+          ? { correct_answer_translation: correctAnswerTranslation }
+          : {}),
+        ...(sectionId ? { section_id: sectionId } : {}),
       }
     }
 
@@ -189,8 +240,22 @@ export class ExercisesRepository {
         const accepted = Array.isArray(blankObj.accepted_answers)
           ? blankObj.accepted_answers.map((ans) => String(ans).trim()).filter(Boolean)
           : []
-        return { accepted_answers: accepted }
+        const translations = Array.isArray(blankObj.translations)
+          ? blankObj.translations.map((t) => String(t).trim()).filter(Boolean)
+          : []
+        return {
+          accepted_answers: accepted,
+          ...(translations.length > 0 ? { translations } : {}),
+        }
       })
+      const audioUrl =
+        typeof payload.audio_url === 'string' && payload.audio_url.trim()
+          ? payload.audio_url.trim()
+          : undefined
+      const sectionId =
+        typeof payload.section_id === 'string' && payload.section_id.trim()
+          ? payload.section_id.trim()
+          : undefined
 
       return {
         id: row.id,
@@ -200,6 +265,8 @@ export class ExercisesRepository {
         points,
         blanks,
         case_sensitive: Boolean(payload.case_sensitive),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
+        ...(sectionId ? { section_id: sectionId } : {}),
       }
     }
 
@@ -280,6 +347,32 @@ export class ExercisesRepository {
       }
     }
 
+    if (row.question_type === 'writing') {
+      const imageUrl =
+        typeof payload.image_url === 'string' && payload.image_url.trim()
+          ? payload.image_url.trim()
+          : undefined
+      const wordLimitMin =
+        typeof payload.word_limit_min === 'number' && payload.word_limit_min > 0
+          ? Math.round(payload.word_limit_min)
+          : undefined
+      const wordLimitMax =
+        typeof payload.word_limit_max === 'number' && payload.word_limit_max > 0
+          ? Math.round(payload.word_limit_max)
+          : undefined
+
+      return {
+        id: row.id,
+        sort_order: sortOrder,
+        question_type: 'writing',
+        content: row.content,
+        points,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(wordLimitMin !== undefined ? { word_limit_min: wordLimitMin } : {}),
+        ...(wordLimitMax !== undefined ? { word_limit_max: wordLimitMax } : {}),
+      }
+    }
+
     if (row.question_type === 'reorder') {
       const sentence = typeof payload.sentence === 'string' ? payload.sentence : ''
       const splitMode = payload.split_mode === 'phrase' ? 'phrase' : 'word'
@@ -321,13 +414,22 @@ export class ExercisesRepository {
         allow_multiple: Boolean(question.allow_multiple),
         ...(question.image_url ? { image_url: question.image_url } : {}),
         ...(question.audio_url ? { audio_url: question.audio_url } : {}),
+        ...(question.correct_answer_translation
+          ? { correct_answer_translation: question.correct_answer_translation }
+          : {}),
+        ...(question.section_id ? { section_id: question.section_id } : {}),
       }
     }
 
     if (question.question_type === 'fill_blank') {
       return {
-        blanks: question.blanks.map((b) => ({ accepted_answers: b.accepted_answers })),
+        blanks: question.blanks.map((b) => ({
+          accepted_answers: b.accepted_answers,
+          ...(b.translations && b.translations.length > 0 ? { translations: b.translations } : {}),
+        })),
         case_sensitive: Boolean(question.case_sensitive),
+        ...(question.audio_url ? { audio_url: question.audio_url } : {}),
+        ...(question.section_id ? { section_id: question.section_id } : {}),
       }
     }
 
@@ -351,6 +453,14 @@ export class ExercisesRepository {
         ...(question.image_url ? { image_url: question.image_url } : {}),
         ...(question.sample_audio_url ? { sample_audio_url: question.sample_audio_url } : {}),
         ...(question.prompt_note ? { prompt_note: question.prompt_note } : {}),
+      }
+    }
+
+    if (question.question_type === 'writing') {
+      return {
+        ...(question.image_url ? { image_url: question.image_url } : {}),
+        ...(question.word_limit_min !== undefined ? { word_limit_min: question.word_limit_min } : {}),
+        ...(question.word_limit_max !== undefined ? { word_limit_max: question.word_limit_max } : {}),
       }
     }
 
@@ -425,7 +535,7 @@ export class ExercisesRepository {
     const client = this.getClient()
     let query = client
       .from('exercises')
-      .select('id, course_id, lesson_id, teacher_id, title, description, time_limit_minutes, max_score, status, created_at, updated_at')
+      .select('id, course_id, lesson_id, teacher_id, title, description, time_limit_minutes, due_date, audio_url, reading_passage, sections, max_score, status, created_at, updated_at')
       .eq('course_id', courseId)
       .is('lesson_id', null)
       .order('created_at', { ascending: false })
@@ -454,7 +564,7 @@ export class ExercisesRepository {
 
     const counts = new Map<
       string,
-      { total: number; multipleChoice: number; fillBlank: number }
+      { total: number; multipleChoice: number; fillBlank: number; speaking: number; writing: number }
     >()
 
     for (const link of links ?? []) {
@@ -467,10 +577,14 @@ export class ExercisesRepository {
         total: 0,
         multipleChoice: 0,
         fillBlank: 0,
+        speaking: 0,
+        writing: 0,
       }
       current.total += 1
       if (q?.question_type === 'multiple_choice') current.multipleChoice += 1
       if (q?.question_type === 'fill_blank') current.fillBlank += 1
+      if (q?.question_type === 'speaking') current.speaking += 1
+      if (q?.question_type === 'writing') current.writing += 1
       counts.set(typed.exercise_id, current)
     }
 
@@ -488,18 +602,26 @@ export class ExercisesRepository {
     }
 
     return rows.map((row) => {
-      const stat = counts.get(row.id) ?? { total: 0, multipleChoice: 0, fillBlank: 0 }
+      const stat =
+        counts.get(row.id) ??
+        { total: 0, multipleChoice: 0, fillBlank: 0, speaking: 0, writing: 0 }
       return {
         id: row.id,
         course_id: row.course_id,
         title: row.title,
         description: row.description,
         time_limit_minutes: row.time_limit_minutes,
+        due_date: row.due_date,
+        audio_url: row.audio_url,
+        reading_passage: row.reading_passage,
+        sections: this.mapSections(row.sections),
         max_score: 10,
         status: row.status,
         question_count: stat.total,
         multiple_choice_count: stat.multipleChoice,
         fill_blank_count: stat.fillBlank,
+        speaking_count: stat.speaking,
+        writing_count: stat.writing,
         ...(studentId ? { completed: completedExerciseIds.has(row.id) } : {}),
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -511,7 +633,7 @@ export class ExercisesRepository {
     const client = this.getClient()
     const { data: exercise, error } = await client
       .from('exercises')
-      .select('id, course_id, lesson_id, teacher_id, title, description, time_limit_minutes, max_score, status, created_at, updated_at')
+      .select('id, course_id, lesson_id, teacher_id, title, description, time_limit_minutes, due_date, audio_url, reading_passage, sections, max_score, status, created_at, updated_at')
       .eq('id', exerciseId)
       .is('lesson_id', null)
       .maybeSingle()
@@ -552,6 +674,8 @@ export class ExercisesRepository {
 
     const multipleChoiceCount = questions.filter((q) => q.question_type === 'multiple_choice').length
     const fillBlankCount = questions.filter((q) => q.question_type === 'fill_blank').length
+    const speakingCount = questions.filter((q) => q.question_type === 'speaking').length
+    const writingCount = questions.filter((q) => q.question_type === 'writing').length
 
     return {
       id: typedExercise.id,
@@ -559,11 +683,17 @@ export class ExercisesRepository {
       title: typedExercise.title,
       description: typedExercise.description,
       time_limit_minutes: typedExercise.time_limit_minutes,
+      due_date: typedExercise.due_date,
+      audio_url: typedExercise.audio_url,
+      reading_passage: typedExercise.reading_passage,
+      sections: this.mapSections(typedExercise.sections),
       max_score: 10,
       status: typedExercise.status,
       question_count: questions.length,
       multiple_choice_count: multipleChoiceCount,
       fill_blank_count: fillBlankCount,
+      speaking_count: speakingCount,
+      writing_count: writingCount,
       created_at: typedExercise.created_at,
       updated_at: typedExercise.updated_at,
       questions,
@@ -588,6 +718,12 @@ export class ExercisesRepository {
         title: input.title,
         description: input.description ?? null,
         time_limit_minutes: input.time_limit_minutes ?? null,
+        due_date: input.due_date ?? null,
+        audio_url: input.audio_url ?? null,
+        reading_passage: input.reading_passage ?? null,
+        ...(input.sections && input.sections.length > 0
+          ? { sections: input.sections }
+          : { sections: null }),
         max_score: totalPoints,
         status: input.status ?? 'published',
       })
@@ -626,6 +762,12 @@ export class ExercisesRepository {
         title: input.title,
         description: input.description ?? null,
         time_limit_minutes: input.time_limit_minutes ?? null,
+        due_date: input.due_date ?? null,
+        audio_url: input.audio_url ?? null,
+        reading_passage: input.reading_passage ?? null,
+        ...(input.sections && input.sections.length > 0
+          ? { sections: input.sections }
+          : { sections: null }),
         max_score: totalPoints,
         status: input.status ?? 'published',
         updated_at: new Date().toISOString(),
@@ -746,9 +888,195 @@ export class ExercisesRepository {
           submitted_at: nowIso,
         })
       }
+
+      if (res.question_type === 'writing') {
+        const textContent = typeof rawAnswer.text_content === 'string' ? rawAnswer.text_content : null
+        const wordCount = textContent ? textContent.trim().split(/\s+/).filter(Boolean).length : 0
+        await client.from('submissions').insert({
+          attempt_id: attempt.id,
+          question_id: res.question_id,
+          text_content: textContent,
+          file_url: null,
+          word_count: wordCount,
+          status: 'pending_review',
+          submitted_at: nowIso,
+        })
+      }
     }
 
     return true
+  }
+
+  /**
+   * Lịch sử nộp bài của học viên trong 1 khóa học: lượt nộp MỚI NHẤT cho từng bài tập
+   * (kèm bài nộp Writing/Speaking và nhận xét của giáo viên nếu đã chấm).
+   */
+  async listStudentAttemptHistory(
+    courseId: string,
+    studentId: string
+  ): Promise<StudentAttemptHistoryRow[]> {
+    const client = this.getClient()
+
+    const { data: exercises, error: exerciseError } = await client
+      .from('exercises')
+      .select('id, due_date')
+      .eq('course_id', courseId)
+      .is('lesson_id', null)
+    if (exerciseError) {
+      throw new Error(`Không thể tải bài tập của khóa học: ${exerciseError.message}`, {
+        cause: exerciseError,
+      })
+    }
+    const exerciseRows = (exercises ?? []) as Array<Record<string, unknown>>
+    if (exerciseRows.length === 0) return []
+
+    const dueDateByExercise = new Map<string, string | null>()
+    const exerciseIds: string[] = []
+    for (const row of exerciseRows) {
+      const id = String(row.id)
+      exerciseIds.push(id)
+      dueDateByExercise.set(id, typeof row.due_date === 'string' ? row.due_date : null)
+    }
+
+    const { data: attempts, error: attemptError } = await client
+      .from('exercise_attempts')
+      .select('id, exercise_id, started_at, submitted_at, score, status')
+      .eq('student_id', studentId)
+      .in('exercise_id', exerciseIds)
+      .order('submitted_at', { ascending: false, nullsFirst: false })
+      .order('started_at', { ascending: false })
+    if (attemptError) {
+      throw new Error(`Không thể tải lịch sử nộp bài: ${attemptError.message}`, {
+        cause: attemptError,
+      })
+    }
+
+    // Mỗi bài tập chỉ giữ lượt nộp mới nhất (danh sách đã sắp xếp mới nhất trước)
+    const latestByExercise = new Map<string, Record<string, unknown>>()
+    for (const row of attempts ?? []) {
+      const attempt = row as Record<string, unknown>
+      const exerciseId = String(attempt.exercise_id)
+      if (!latestByExercise.has(exerciseId)) {
+        latestByExercise.set(exerciseId, attempt)
+      }
+    }
+    if (latestByExercise.size === 0) return []
+
+    const attemptIds = [...latestByExercise.values()].map((a) => String(a.id))
+
+    const { data: subs, error: subError } = await client
+      .from('submissions')
+      .select('id, attempt_id, question_id, text_content, file_url, word_count, status, submitted_at')
+      .in('attempt_id', attemptIds)
+      .order('updated_at', { ascending: false })
+    if (subError) {
+      throw new Error(`Không thể tải bài nộp Writing/Speaking: ${subError.message}`, {
+        cause: subError,
+      })
+    }
+    const subRows = (subs ?? []) as Array<Record<string, unknown>>
+
+    const questionIds = [...new Set(subRows.map((s) => String(s.question_id)).filter(Boolean))]
+    const questionTypeById = new Map<string, string>()
+    if (questionIds.length > 0) {
+      const { data: questions } = await client
+        .from('questions')
+        .select('id, question_type')
+        .in('id', questionIds)
+      for (const q of questions ?? []) {
+        const row = q as Record<string, unknown>
+        questionTypeById.set(String(row.id), String(row.question_type ?? ''))
+      }
+    }
+
+    const submissionIds = subRows.map((s) => String(s.id))
+    const reviewBySubmission = new Map<string, { score: number; feedback: string }>()
+    if (submissionIds.length > 0) {
+      const { data: reviews } = await client
+        .from('teacher_reviews')
+        .select('submission_id, score, feedback, updated_at')
+        .in('submission_id', submissionIds)
+        .order('updated_at', { ascending: false })
+      for (const r of reviews ?? []) {
+        const row = r as Record<string, unknown>
+        const submissionId = String(row.submission_id)
+        if (reviewBySubmission.has(submissionId)) continue
+        reviewBySubmission.set(submissionId, {
+          score: Number(row.score ?? 0),
+          feedback: typeof row.feedback === 'string' ? row.feedback : '',
+        })
+      }
+    }
+
+    const submissionsByAttempt = new Map<string, StudentManualSubmissionView[]>()
+    for (const s of subRows) {
+      const attemptId = String(s.attempt_id)
+      const questionType = questionTypeById.get(String(s.question_id)) ?? ''
+      if (questionType !== 'writing' && questionType !== 'speaking') continue
+      const submissionId = String(s.id)
+      const list = submissionsByAttempt.get(attemptId) ?? []
+      list.push({
+        submission_id: submissionId,
+        question_id: String(s.question_id),
+        question_type: questionType,
+        text_content: typeof s.text_content === 'string' ? s.text_content : null,
+        file_url: typeof s.file_url === 'string' ? s.file_url : null,
+        word_count: s.word_count === null || s.word_count === undefined ? null : Number(s.word_count),
+        status: String(s.status ?? 'pending_review'),
+        review: reviewBySubmission.get(submissionId) ?? null,
+      })
+      submissionsByAttempt.set(attemptId, list)
+    }
+
+    return [...latestByExercise.entries()].map(([exerciseId, attempt]) => ({
+      exercise_id: exerciseId,
+      attempt_id: String(attempt.id),
+      submitted_at: typeof attempt.submitted_at === 'string' ? attempt.submitted_at : '',
+      attempt_status: String(attempt.status ?? 'submitted'),
+      auto_score: attempt.score === null || attempt.score === undefined ? null : Number(attempt.score),
+      due_date: dueDateByExercise.get(exerciseId) ?? null,
+      manual_submissions: submissionsByAttempt.get(String(attempt.id)) ?? [],
+    }))
+  }
+
+  async getReadingHighlights(
+    exerciseId: string,
+    studentId: string
+  ): Promise<Record<string, unknown>[]> {
+    const { data, error } = await this.getClient()
+      .from('exercise_reading_highlights')
+      .select('highlights')
+      .eq('exercise_id', exerciseId)
+      .eq('student_id', studentId)
+      .maybeSingle()
+
+    if (error) {
+      throw new Error(`Không thể tải highlight: ${error.message}`, { cause: error })
+    }
+    const highlights = data?.highlights
+    return Array.isArray(highlights) ? (highlights as Record<string, unknown>[]) : []
+  }
+
+  async saveReadingHighlights(
+    exerciseId: string,
+    studentId: string,
+    highlights: Record<string, unknown>[]
+  ): Promise<void> {
+    const { error } = await this.getClient()
+      .from('exercise_reading_highlights')
+      .upsert(
+        {
+          exercise_id: exerciseId,
+          student_id: studentId,
+          highlights,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'student_id,exercise_id' }
+      )
+
+    if (error) {
+      throw new Error(`Không thể lưu highlight: ${error.message}`, { cause: error })
+    }
   }
 }
 

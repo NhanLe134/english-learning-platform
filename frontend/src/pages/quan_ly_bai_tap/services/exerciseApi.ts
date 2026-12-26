@@ -3,8 +3,10 @@ import type {
   CourseExerciseSummary,
   ExerciseSubmissionAnswer,
   SaveCourseExerciseInput,
+  StudentAttemptHistory,
   SubmitExerciseResult,
 } from '../types'
+import type { ReadingHighlightRange } from '../types'
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -64,6 +66,20 @@ export const exerciseApi = {
   ): Promise<CourseExerciseSummary[]> {
     const res = await authenticatedRequest<CourseExerciseSummary[]>(
       `/courses/${encodeURIComponent(courseId)}`,
+      { method: 'GET' },
+      accessToken,
+      refreshAccessToken
+    )
+    return Array.isArray(res.data) ? res.data : []
+  },
+
+  async getMyAttempts(
+    courseId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<StudentAttemptHistory[]> {
+    const res = await authenticatedRequest<StudentAttemptHistory[]>(
+      `/courses/${encodeURIComponent(courseId)}/my-attempts`,
       { method: 'GET' },
       accessToken,
       refreshAccessToken
@@ -195,6 +211,75 @@ export const exerciseApi = {
     )
     if (!res.data?.token) throw new Error('Không tạo được token nghe thử âm thanh.')
     return `${API_BASE_URL}/exercises/audio-preview?token=${encodeURIComponent(res.data.token)}`
+  },
+
+  async getReadingHighlights(
+    exerciseId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<Record<string, ReadingHighlightRange[]>> {
+    const res = await authenticatedRequest<{ highlights: Record<string, ReadingHighlightRange[]> }>(
+      `/${encodeURIComponent(exerciseId)}/reading-highlights`,
+      { method: 'GET' },
+      accessToken,
+      refreshAccessToken
+    )
+    return res.data?.highlights && typeof res.data.highlights === 'object'
+      ? res.data.highlights
+      : {}
+  },
+
+  async saveReadingHighlights(
+    exerciseId: string,
+    highlights: Record<string, ReadingHighlightRange[]>,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<void> {
+    await authenticatedRequest<{ saved: number }>(
+      `/${encodeURIComponent(exerciseId)}/reading-highlights`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ highlights }),
+      },
+      accessToken,
+      refreshAccessToken
+    )
+  },
+
+  async getSectionAudioStreamUrl(
+    exerciseId: string,
+    sectionId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<string> {
+    const res = await authenticatedRequest<{ stream_url: string; expires_in_seconds: number | null }>(
+      `/${encodeURIComponent(exerciseId)}/sections/${encodeURIComponent(sectionId)}/audio-stream-token`,
+      { method: 'POST' },
+      accessToken,
+      refreshAccessToken
+    )
+    const url = res.data?.stream_url
+    if (!url) throw new Error('Không tạo được đường dẫn phát âm thanh.')
+    // Link Drive trả về đường dẫn tương đối qua backend proxy; link thường là URL trực tiếp.
+    return url.startsWith('http') ? url : `${API_BASE_URL.replace(/\/api$/, '')}${url}`
+  },
+
+  async getExerciseAudioStreamUrl(
+    exerciseId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<string> {
+    const res = await authenticatedRequest<{ stream_url: string; expires_in_seconds: number | null }>(
+      `/${encodeURIComponent(exerciseId)}/audio-stream-token`,
+      { method: 'POST' },
+      accessToken,
+      refreshAccessToken
+    )
+    const url = res.data?.stream_url
+    if (!url) throw new Error('Không tạo được đường dẫn phát âm thanh.')
+    // Link Drive trả về đường dẫn tương đối qua backend proxy; link thường là URL trực tiếp.
+    return url.startsWith('http') ? url : `${API_BASE_URL.replace(/\/api$/, '')}${url}`
   },
 
   async getQuestionAudioStreamUrl(

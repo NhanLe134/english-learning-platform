@@ -5,7 +5,19 @@ export type CourseExerciseQuestionType =
   | 'matching'
   | 'reorder'
   | 'speaking'
+  | 'writing'
 export type ReorderSplitMode = 'word' | 'phrase'
+
+export type ExerciseSectionKind = 'listening' | 'reading'
+
+/** Một phần Listening (kèm audio) hoặc Reading (kèm bài đọc) trong bài tập */
+export interface ExerciseSection {
+  id: string
+  kind: ExerciseSectionKind
+  title?: string
+  audio_url?: string
+  reading_passage?: string
+}
 
 export interface MultipleChoiceQuestion {
   id: string
@@ -18,10 +30,13 @@ export interface MultipleChoiceQuestion {
   options: string[]
   allow_multiple: boolean
   correct_indices?: number[]
+  correct_answer_translation?: string
+  section_id?: string
 }
 
 export interface FillBlankItem {
   accepted_answers: string[]
+  translations?: string[]
 }
 
 export interface FillBlankQuestion {
@@ -33,6 +48,8 @@ export interface FillBlankQuestion {
   blanks?: FillBlankItem[]
   blank_count?: number
   case_sensitive: boolean
+  audio_url?: string
+  section_id?: string
 }
 
 export interface MatchingPairItem {
@@ -86,12 +103,24 @@ export interface SpeakingQuestion {
   prompt_note?: string
 }
 
+export interface WritingQuestion {
+  id: string
+  sort_order: number
+  question_type: 'writing'
+  content: string
+  points: number
+  image_url?: string
+  word_limit_min?: number
+  word_limit_max?: number
+}
+
 export type ExerciseQuestion =
   | MultipleChoiceQuestion
   | FillBlankQuestion
   | MatchingQuestion
   | ReorderQuestion
   | SpeakingQuestion
+  | WritingQuestion
 
 export interface CourseExerciseSummary {
   id: string
@@ -99,11 +128,17 @@ export interface CourseExerciseSummary {
   title: string
   description: string | null
   time_limit_minutes: number | null
+  due_date: string | null
+  audio_url?: string | null
+  reading_passage?: string | null
+  sections?: ExerciseSection[]
   max_score: number
   status: ExerciseStatus
   question_count: number
   multiple_choice_count: number
   fill_blank_count: number
+  speaking_count?: number
+  writing_count?: number
   completed?: boolean
   created_at: string
   updated_at: string
@@ -122,14 +157,16 @@ export interface MultipleChoiceQuestionInput {
   allow_multiple: boolean
   options: string[]
   correct_indices: number[]
+  correct_answer_translation?: string
 }
 
 export interface FillBlankQuestionInput {
   question_type: 'fill_blank'
   content: string
   points: number
-  blanks: Array<{ accepted_answers: string[] }>
+  blanks: Array<{ accepted_answers: string[]; translations?: string[] }>
   case_sensitive: boolean
+  audio_url?: string
 }
 
 export interface MatchingQuestionInput {
@@ -168,20 +205,39 @@ export interface SpeakingQuestionInput {
   prompt_note?: string
 }
 
+export interface WritingQuestionInput {
+  question_type: 'writing'
+  content: string
+  points: number
+  image_url?: string
+  word_limit_min?: number
+  word_limit_max?: number
+}
+
 export type ExerciseQuestionInput =
   | MultipleChoiceQuestionInput
   | FillBlankQuestionInput
   | MatchingQuestionInput
   | ReorderQuestionInput
   | SpeakingQuestionInput
+  | WritingQuestionInput
 
 export interface SaveCourseExerciseInput {
   title: string
   description: string | null
   time_limit_minutes: number | null
+  due_date: string | null
+  audio_url?: string | null
+  reading_passage?: string | null
   max_score: number
   status: ExerciseStatus
   questions: ExerciseQuestionInput[]
+}
+
+export interface ReadingHighlightRange {
+  start: number
+  end: number
+  color?: string
 }
 
 export interface ExerciseSubmissionAnswer {
@@ -191,6 +247,40 @@ export interface ExerciseSubmissionAnswer {
   matching_pairs?: Record<string, string>
   ordered_tokens?: string[]
   audio_url?: string
+  text_content?: string
+}
+
+/** Bài nộp Writing/Speaking trong 1 lượt làm bài (kèm nhận xét giáo viên nếu đã chấm) */
+export interface StudentManualSubmissionView {
+  submission_id: string
+  question_id: string
+  question_type: 'writing' | 'speaking'
+  text_content: string | null
+  file_url: string | null
+  word_count: number | null
+  status: string
+  review: { score: number; feedback: string } | null
+}
+
+export type StudentExerciseAttemptStatus =
+  | 'not_submitted'
+  | 'submitted'
+  | 'pending_review'
+  | 'graded'
+  | 'late'
+  | 'revision_requested'
+
+/** Lượt nộp mới nhất của học viên cho 1 bài tập (lịch sử tải từ server) */
+export interface StudentAttemptHistory {
+  exercise_id: string
+  attempt_id: string
+  submitted_at: string
+  attempt_status: string
+  auto_score: number | null
+  student_status: StudentExerciseAttemptStatus
+  teacher_score: number | null
+  teacher_feedback: string | null
+  manual_submissions: StudentManualSubmissionView[]
 }
 
 export interface ExerciseQuestionGradeResult {
@@ -202,6 +292,9 @@ export interface ExerciseQuestionGradeResult {
   max_points: number
   correct_indices?: number[]
   accepted_answers_per_blank?: string[][]
+  accepted_answer_translations_per_blank?: string[][]
+  correct_answer_translation?: string
+  word_count?: number
 }
 
 export interface SubmitExerciseResult {

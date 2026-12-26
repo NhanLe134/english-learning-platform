@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { uploadImageBufferToCloudinary } from '../../config/cloudinary.js'
 import { env } from '../../config/env.js'
+import { deriveStudentStatus } from '../grading/grading.service.js'
 import { extractGoogleDriveFileId } from '../lessons/lessons.service.js'
 import { ExerciseRequestError } from './exercises.errors.js'
 import { ExercisesRepository, UUID_PATTERN } from './exercises.repository.js'
@@ -12,8 +13,11 @@ import type {
   ExerciseAnswerSubmission,
   ExerciseQuestionInput,
   ExerciseQuestionStudentView,
+  ExerciseSectionInput,
   ExerciseStatus,
+  ReadingHighlightRange,
   SaveCourseExerciseInput,
+  StudentAttemptHistory,
   SubmitCourseExerciseQuestionResult,
   SubmitCourseExerciseResult,
 } from './exercises.types.js'
@@ -23,6 +27,10 @@ const DESCRIPTION_MAX_LENGTH = 2000
 const OPTION_MAX_LENGTH = 500
 const ACCEPTED_ANSWER_MAX_LENGTH = 200
 const MAX_TIME_LIMIT_MINUTES = 600
+const MAX_WORD_LIMIT = 2000
+const READING_PASSAGE_MAX_LENGTH = 20000
+const MAX_SECTIONS = 20
+const MAX_HIGHLIGHT_RANGES = 300
 const DEFAULT_EXERCISE_MAX_SCORE = 10
 const AUDIO_STREAM_TOKEN_TTL_SECONDS = 15 * 60
 const MAX_UPLOAD_IMAGE_BYTES = 8 * 1024 * 1024
@@ -34,7 +42,7 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ])
 
 interface ExerciseAudioStreamTokenPayload {
-  scope: 'preview' | 'question'
+  scope: 'preview' | 'question' | 'exercise'
   driveFileId: string
   userId: string
   exerciseId?: string
@@ -127,6 +135,10 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         ...(question.audio_url ? { audio_url: question.audio_url } : {}),
         options: question.options,
         allow_multiple: question.allow_multiple,
+        ...(question.correct_answer_translation
+          ? { correct_answer_translation: question.correct_answer_translation }
+          : {}),
+        ...(question.section_id ? { section_id: question.section_id } : {}),
       }
     }
     if (question.question_type === 'fill_blank') {
@@ -138,6 +150,8 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         points: question.points,
         blank_count: question.blanks.length,
         case_sensitive: question.case_sensitive,
+        ...(question.audio_url ? { audio_url: question.audio_url } : {}),
+        ...(question.section_id ? { section_id: question.section_id } : {}),
       }
     }
     if (question.question_type === 'matching') {
@@ -178,6 +192,22 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         ...(question.prompt_note ? { prompt_note: question.prompt_note } : {}),
       }
     }
+    if (question.question_type === 'writing') {
+      return {
+        id: question.id,
+        sort_order: question.sort_order,
+        question_type: 'writing',
+        content: question.content,
+        points: question.points,
+        ...(question.image_url ? { image_url: question.image_url } : {}),
+        ...(question.word_limit_min !== undefined
+          ? { word_limit_min: question.word_limit_min }
+          : {}),
+        ...(question.word_limit_max !== undefined
+          ? { word_limit_max: question.word_limit_max }
+          : {}),
+      }
+    }
     const tokensWithId = question.correct_tokens.map((text, idx) => ({
       id: `${question.id}-tok-${idx}`,
       text,
@@ -201,11 +231,17 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
     title: detail.title,
     description: detail.description,
     time_limit_minutes: detail.time_limit_minutes,
+    due_date: detail.due_date,
+    audio_url: detail.audio_url,
+    reading_passage: detail.reading_passage,
+    sections: detail.sections,
     max_score: detail.max_score,
     status: detail.status,
     question_count: detail.question_count,
     multiple_choice_count: detail.multiple_choice_count,
     fill_blank_count: detail.fill_blank_count,
+    speaking_count: detail.speaking_count,
+    writing_count: detail.writing_count,
     created_at: detail.created_at,
     updated_at: detail.updated_at,
     questions,
@@ -329,6 +365,13 @@ export class ExercisesService {
         allow_multiple: allowMultiple,
         options,
         correct_indices: correctIndices,
+        ...(typeof item.correct_answer_translation === 'string' &&
+        item.correct_answer_translation.trim()
+          ? { correct_answer_translation: item.correct_answer_translation.trim() }
+          : {}),
+        ...(typeof item.section_id === 'string' && item.section_id.trim()
+          ? { section_id: item.section_id.trim() }
+          : {}),
       }
     }
 
@@ -367,8 +410,33 @@ export class ExercisesService {
             400
           )
         }
-        return { accepted_answers: acceptedAnswers }
+
+        // Bản dịch tiếng Việt song song với danh sách đáp án (hiển thị khi học viên xem lại bài).
+        const rawTranslations = Array.isArray(blankObj.translations) ? blankObj.translations : []
+        const translations = rawTranslations
+          .map((t) => (typeof t === 'string' ? t.trim() : ''))
+          .slice(0, acceptedAnswers.length)
+        while (translations.length < acceptedAnswers.length) translations.push('')
+        const hasTranslations = translations.some((t) => t)
+
+        const blankAudioUrl = normalizeMediaUrl(
+          blankObj.audio_url,
+          'audio',
+          `Câu hỏi ${index + 1} (âm thanh)`
+        )
+
+        return {
+          accepted_answers: acceptedAnswers,
+          ...(hasTranslations ? { translations } : {}),
+          ...(blankAudioUrl ? { audio_url: blankAudioUrl } : {}),
+        }
       })
+
+      const audioUrl = normalizeMediaUrl(
+        item.audio_url,
+        'audio',
+        `Câu hỏi ${index + 1} (âm thanh)`
+      )
 
       return {
         question_type: 'fill_blank',
@@ -376,6 +444,10 @@ export class ExercisesService {
         points,
         blanks,
         case_sensitive: Boolean(item.case_sensitive),
+        ...(audioUrl ? { audio_url: audioUrl } : {}),
+        ...(typeof item.section_id === 'string' && item.section_id.trim()
+          ? { section_id: item.section_id.trim() }
+          : {}),
       }
     }
 
@@ -513,6 +585,58 @@ export class ExercisesService {
       }
     }
 
+    if (questionType === 'writing') {
+      const imageUrl = normalizeMediaUrl(
+        item.image_url,
+        'image',
+        `Câu hỏi ${index + 1} (hình ảnh đính kèm)`
+      )
+
+      let wordLimitMin: number | undefined
+      if (item.word_limit_min !== undefined && item.word_limit_min !== null && item.word_limit_min !== '') {
+        const parsed = Number(item.word_limit_min)
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_WORD_LIMIT) {
+          throw new ExerciseRequestError(
+            `Câu hỏi ${index + 1}: số từ tối thiểu phải là số nguyên từ 1 đến ${MAX_WORD_LIMIT}.`,
+            400
+          )
+        }
+        wordLimitMin = parsed
+      }
+
+      let wordLimitMax: number | undefined
+      if (item.word_limit_max !== undefined && item.word_limit_max !== null && item.word_limit_max !== '') {
+        const parsed = Number(item.word_limit_max)
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_WORD_LIMIT) {
+          throw new ExerciseRequestError(
+            `Câu hỏi ${index + 1}: số từ tối đa phải là số nguyên từ 1 đến ${MAX_WORD_LIMIT}.`,
+            400
+          )
+        }
+        wordLimitMax = parsed
+      }
+
+      if (
+        wordLimitMin !== undefined &&
+        wordLimitMax !== undefined &&
+        wordLimitMax < wordLimitMin
+      ) {
+        throw new ExerciseRequestError(
+          `Câu hỏi ${index + 1}: số từ tối đa phải lớn hơn hoặc bằng số từ tối thiểu.`,
+          400
+        )
+      }
+
+      return {
+        question_type: 'writing',
+        content,
+        points,
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+        ...(wordLimitMin !== undefined ? { word_limit_min: wordLimitMin } : {}),
+        ...(wordLimitMax !== undefined ? { word_limit_max: wordLimitMax } : {}),
+      }
+    }
+
     throw new ExerciseRequestError(
       `Câu hỏi ${index + 1}: dạng câu hỏi không được hỗ trợ.`,
       400
@@ -556,6 +680,107 @@ export class ExercisesService {
       timeLimitMinutes = parsedLimit
     }
 
+    let dueDate: string | null = null
+    if (body.due_date !== undefined && body.due_date !== null && body.due_date !== '') {
+      if (typeof body.due_date !== 'string') {
+        throw new ExerciseRequestError('Hạn nộp bài không hợp lệ.', 400)
+      }
+      const parsedDate = new Date(body.due_date)
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new ExerciseRequestError('Hạn nộp bài không hợp lệ. Vui lòng chọn ngày giờ đúng định dạng.', 400)
+      }
+      dueDate = parsedDate.toISOString()
+    }
+
+    let exerciseAudioUrl: string | undefined
+    if (body.audio_url !== undefined && body.audio_url !== null && body.audio_url !== '') {
+      exerciseAudioUrl = normalizeMediaUrl(body.audio_url, 'audio', 'Âm thanh của bài tập')
+    }
+
+    let readingPassage: string | null = null
+    if (body.reading_passage !== undefined && body.reading_passage !== null && body.reading_passage !== '') {
+      if (typeof body.reading_passage !== 'string') {
+        throw new ExerciseRequestError('Nội dung bài đọc không hợp lệ.', 400)
+      }
+      readingPassage = body.reading_passage.trim()
+      if (readingPassage.length > READING_PASSAGE_MAX_LENGTH) {
+        throw new ExerciseRequestError(
+          `Nội dung bài đọc tối đa ${READING_PASSAGE_MAX_LENGTH} ký tự.`,
+          400
+        )
+      }
+    }
+
+    // Các phần Listening/Reading của bài tập (cho phép nhiều phần)
+    let sections: ExerciseSectionInput[] | undefined
+    if (body.sections !== undefined && body.sections !== null) {
+      if (!Array.isArray(body.sections)) {
+        throw new ExerciseRequestError('Danh sách phần của bài tập không hợp lệ.', 400)
+      }
+      if (body.sections.length > MAX_SECTIONS) {
+        throw new ExerciseRequestError(
+          `Một bài tập tối đa ${MAX_SECTIONS} phần Listening/Reading.`,
+          400
+        )
+      }
+      const seenSectionIds = new Set<string>()
+      sections = body.sections.map((rawSection, secIdx) => {
+        const obj =
+          rawSection && typeof rawSection === 'object' ? (rawSection as Record<string, unknown>) : {}
+        const kind = obj.kind
+        if (kind !== 'listening' && kind !== 'reading') {
+          throw new ExerciseRequestError(
+            `Phần ${secIdx + 1}: loại phần phải là 'listening' hoặc 'reading'.`,
+            400
+          )
+        }
+        const rawId = typeof obj.id === 'string' ? obj.id.trim() : ''
+        const id = rawId || `sec-${Date.now().toString(36)}-${secIdx}`
+        if (seenSectionIds.has(id)) {
+          throw new ExerciseRequestError(`Phần ${secIdx + 1}: mã phần bị trùng lặp.`, 400)
+        }
+        seenSectionIds.add(id)
+        const title =
+          typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined
+        const audioUrl =
+          kind === 'listening'
+            ? normalizeMediaUrl(obj.audio_url, 'audio', `Phần ${secIdx + 1} (âm thanh)`)
+            : undefined
+        let passage: string | undefined
+        if (kind === 'reading' && obj.reading_passage !== undefined && obj.reading_passage !== null && obj.reading_passage !== '') {
+          if (typeof obj.reading_passage !== 'string') {
+            throw new ExerciseRequestError(`Phần ${secIdx + 1}: nội dung bài đọc không hợp lệ.`, 400)
+          }
+          passage = obj.reading_passage.trim()
+          if (passage.length > READING_PASSAGE_MAX_LENGTH) {
+            throw new ExerciseRequestError(
+              `Phần ${secIdx + 1}: nội dung bài đọc tối đa ${READING_PASSAGE_MAX_LENGTH} ký tự.`,
+              400
+            )
+          }
+        }
+        if (kind === 'listening' && !audioUrl) {
+          throw new ExerciseRequestError(
+            `Phần Listening ${secIdx + 1}: vui lòng tải file audio lên hoặc dán link Google Drive.`,
+            400
+          )
+        }
+        if (kind === 'reading' && !passage) {
+          throw new ExerciseRequestError(
+            `Phần Reading ${secIdx + 1}: vui lòng nhập nội dung bài đọc.`,
+            400
+          )
+        }
+        return {
+          id,
+          kind,
+          ...(title ? { title } : {}),
+          ...(audioUrl ? { audio_url: audioUrl } : {}),
+          ...(passage ? { reading_passage: passage } : {}),
+        }
+      })
+    }
+
     const rawStatus = body.status ?? 'published'
     const allowedStatuses: ExerciseStatus[] = ['draft', 'published', 'archived']
     if (typeof rawStatus !== 'string' || !allowedStatuses.includes(rawStatus as ExerciseStatus)) {
@@ -580,6 +805,10 @@ export class ExercisesService {
       title,
       description,
       time_limit_minutes: timeLimitMinutes,
+      due_date: dueDate,
+      ...(exerciseAudioUrl ? { audio_url: exerciseAudioUrl } : {}),
+      reading_passage: readingPassage,
+      ...(sections ? { sections } : {}),
       max_score: maxScore,
       status: rawStatus as ExerciseStatus,
       questions,
@@ -597,6 +826,45 @@ export class ExercisesService {
       includeUnpublished,
       user.role === 'STUDENT' ? user.id : undefined
     )
+  }
+
+  /**
+   * Lịch sử nộp bài của học viên trong khóa học: lượt nộp mới nhất cho từng bài tập
+   * cùng trạng thái chấm (chờ chấm / đã chấm / yêu cầu làm lại / nộp trễ).
+   */
+  async getStudentAttemptHistory(
+    courseIdentifier: string,
+    user: AuthenticatedExerciseUser
+  ): Promise<StudentAttemptHistory[]> {
+    if (user.role !== 'STUDENT') {
+      throw new ExerciseRequestError('Chức năng này chỉ dành cho học viên.', 403)
+    }
+    const { courseId } = await this.assertCourseAccess(courseIdentifier, user)
+    const rows = await this.repo.listStudentAttemptHistory(courseId, user.id)
+    return rows.map((row) => {
+      const studentStatus = deriveStudentStatus(
+        { status: row.attempt_status, submitted_at: row.submitted_at || null },
+        row.manual_submissions,
+        row.due_date
+      )
+      const reviews = row.manual_submissions.filter((s) => s.review !== null)
+      const teacherScore =
+        reviews.length > 0 && reviews[0]?.review ? reviews[0].review.score : null
+      const feedbackParts = reviews
+        .map((s) => s.review?.feedback.trim() ?? '')
+        .filter(Boolean)
+      return {
+        exercise_id: row.exercise_id,
+        attempt_id: row.attempt_id,
+        submitted_at: row.submitted_at,
+        attempt_status: row.attempt_status,
+        auto_score: row.auto_score,
+        student_status: studentStatus,
+        teacher_score: teacherScore,
+        teacher_feedback: feedbackParts.length > 0 ? feedbackParts.join('\n\n') : null,
+        manual_submissions: row.manual_submissions,
+      }
+    })
   }
 
   async getExerciseDetail(
@@ -752,6 +1020,9 @@ export class ExercisesService {
           earned_points: questionEarned,
           max_points: perQuestionPoints,
           correct_indices: expectedSorted,
+          ...(question.correct_answer_translation
+            ? { correct_answer_translation: question.correct_answer_translation }
+            : {}),
         })
       } else if (question.question_type === 'fill_blank') {
         const rawBlankAnswers = Array.isArray(given?.blank_answers)
@@ -785,6 +1056,11 @@ export class ExercisesService {
           earned_points: questionEarned,
           max_points: perQuestionPoints,
           accepted_answers_per_blank: question.blanks.map((b) => b.accepted_answers),
+          accepted_answer_translations_per_blank: question.blanks.map((b) =>
+            (b.translations ?? []).length > 0
+              ? b.accepted_answers.map((_, idx) => b.translations?.[idx] ?? '')
+              : b.accepted_answers.map(() => '')
+          ),
         })
       } else if (question.question_type === 'matching') {
         const rawPairs =
@@ -858,6 +1134,21 @@ export class ExercisesService {
             max_points: perQuestionPoints,
           })
         }
+      } else if (question.question_type === 'writing') {
+        const rawText = typeof given?.text_content === 'string' ? given.text_content : ''
+        const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).filter(Boolean).length : 0
+        storedAnswerPayloads.set(question.id, { text_content: rawText })
+
+        // Bài viết do giáo viên chấm thủ công: luôn ở trạng thái chờ chấm.
+        results.push({
+          question_id: question.id,
+          question_type: 'writing',
+          is_correct: false,
+          pending_review: true,
+          earned_points: 0,
+          max_points: perQuestionPoints,
+          word_count: wordCount,
+        })
       } else {
         const rawOrdered = Array.isArray(given?.ordered_tokens)
           ? given.ordered_tokens.map((val) => String(val ?? '').trim()).filter(Boolean)
@@ -915,6 +1206,112 @@ export class ExercisesService {
       attempt_saved: attemptSaved,
       results,
     }
+  }
+
+  /**
+   * Highlight bài đọc của học viên: đọc / lưu (upsert theo student + exercise).
+   * Highlight lưu dạng dict theo section (phần Reading): { [sectionId]: ranges[] };
+   * khóa 'default' dùng cho bài đọc kiểu cũ (exercises.reading_passage).
+   */
+  async getStudentReadingHighlights(
+    exerciseId: string,
+    user: AuthenticatedExerciseUser
+  ): Promise<{ highlights: Record<string, ReadingHighlightRange[]> }> {
+    const validId = this.assertUuid(exerciseId, 'Mã bài tập')
+    const detail = await this.repo.findById(validId)
+    if (!detail) {
+      throw new ExerciseRequestError('Không tìm thấy bài tập.', 404)
+    }
+    await this.assertCourseAccess(detail.course_id, user)
+    if (user.role !== 'STUDENT') {
+      throw new ExerciseRequestError('Chỉ học viên mới có highlight bài đọc.', 403)
+    }
+    const highlights = await this.repo.getReadingHighlights(validId, user.id)
+    return { highlights: highlights as unknown as Record<string, ReadingHighlightRange[]> }
+  }
+
+  async saveStudentReadingHighlights(
+    exerciseId: string,
+    user: AuthenticatedExerciseUser,
+    rawBody: unknown
+  ): Promise<{ saved: number }> {
+    const validId = this.assertUuid(exerciseId, 'Mã bài tập')
+    const detail = await this.repo.findById(validId)
+    if (!detail) {
+      throw new ExerciseRequestError('Không tìm thấy bài tập.', 404)
+    }
+    await this.assertCourseAccess(detail.course_id, user)
+    if (user.role !== 'STUDENT') {
+      throw new ExerciseRequestError('Chỉ học viên mới có highlight bài đọc.', 403)
+    }
+
+    const body = rawBody && typeof rawBody === 'object' ? (rawBody as Record<string, unknown>) : {}
+    const rawHighlights = body.highlights
+    if (!rawHighlights || typeof rawHighlights !== 'object' || Array.isArray(rawHighlights)) {
+      throw new ExerciseRequestError('Danh sách highlight không hợp lệ.', 400)
+    }
+
+    const readingSections = new Map<string, number>()
+    for (const section of detail.sections ?? []) {
+      if (section.kind === 'reading') {
+        readingSections.set(section.id, (section.reading_passage ?? '').length)
+      }
+    }
+    // Bài đọc kiểu cũ (reading_passage ở mức bài tập) dùng khóa 'default'
+    if (detail.reading_passage) {
+      readingSections.set('default', detail.reading_passage.length)
+    }
+
+    const parsed: Record<string, ReadingHighlightRange[]> = {}
+    let saved = 0
+    for (const [sectionId, rawRanges] of Object.entries(
+      rawHighlights as Record<string, unknown>
+    )) {
+      if (!readingSections.has(sectionId)) {
+        throw new ExerciseRequestError(
+          'Vùng highlight không khớp với phần bài đọc nào của bài tập này.',
+          400
+        )
+      }
+      if (!Array.isArray(rawRanges)) {
+        throw new ExerciseRequestError('Danh sách highlight không hợp lệ.', 400)
+      }
+      if (rawRanges.length > MAX_HIGHLIGHT_RANGES) {
+        throw new ExerciseRequestError(
+          `Tối đa ${MAX_HIGHLIGHT_RANGES} vùng highlight cho mỗi bài đọc.`,
+          400
+        )
+      }
+      const passageLength = readingSections.get(sectionId) ?? 0
+      parsed[sectionId] = rawRanges.map((raw) => {
+        const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+        const start = Number(item.start)
+        const end = Number(item.end)
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) {
+          throw new ExerciseRequestError('Vị trí highlight không hợp lệ.', 400)
+        }
+        if (end > passageLength) {
+          throw new ExerciseRequestError('Vị trí highlight vượt quá nội dung bài đọc.', 400)
+        }
+        const color =
+          typeof item.color === 'string' && /^#[0-9a-f]{6}$/i.test(item.color.trim())
+            ? item.color.trim()
+            : undefined
+        return {
+          start,
+          end,
+          ...(color ? { color } : {}),
+        }
+      })
+      saved += parsed[sectionId]!.length
+    }
+
+    await this.repo.saveReadingHighlights(
+      validId,
+      user.id,
+      parsed as unknown as Record<string, unknown>[]
+    )
+    return { saved }
   }
 
   async uploadExerciseImage(
@@ -990,7 +1387,7 @@ export class ExercisesService {
     const payload = parsed as Partial<ExerciseAudioStreamTokenPayload>
     const nowSeconds = Math.floor(Date.now() / 1000)
     if (
-      (payload.scope !== 'preview' && payload.scope !== 'question') ||
+      (payload.scope !== 'preview' && payload.scope !== 'question' && payload.scope !== 'exercise') ||
       typeof payload.driveFileId !== 'string' ||
       !payload.driveFileId ||
       typeof payload.userId !== 'string' ||
@@ -1035,12 +1432,100 @@ export class ExercisesService {
 
   resolveAudioPreviewStream(token: string): { driveFileId: string; downloadUrl: string } {
     const verified = this.verifyAudioStreamToken(token)
-    if (verified.scope !== 'preview') {
+    if (verified.scope !== 'preview' && verified.scope !== 'exercise') {
       throw new ExerciseRequestError('Token xem trước âm thanh không hợp lệ.', 401)
     }
     return {
       driveFileId: verified.driveFileId,
       downloadUrl: this.buildDriveDownloadUrl(verified.driveFileId),
+    }
+  }
+
+  /**
+   * Cấp đường dẫn phát audio ở mức bài tập cho học viên.
+   * Link Google Drive sẽ được phát gián tiếp qua backend proxy (signed token),
+   * link thường (Cloudinary) trả về URL trực tiếp.
+   */
+  async createExerciseAudioStreamToken(
+    exerciseId: string,
+    user: AuthenticatedExerciseUser
+  ): Promise<{ stream_url: string; expires_in_seconds: number | null }> {
+    const validExerciseId = this.assertUuid(exerciseId, 'Mã bài tập')
+    const detail = await this.repo.findById(validExerciseId)
+    if (!detail) {
+      throw new ExerciseRequestError('Không tìm thấy bài tập.', 404)
+    }
+
+    await this.assertCourseAccess(detail.course_id, user)
+    if (user.role === 'STUDENT' && detail.status !== 'published') {
+      throw new ExerciseRequestError('Bài tập này chưa được công khai.', 403)
+    }
+
+    const rawAudioUrl = detail.audio_url
+    if (!rawAudioUrl) {
+      throw new ExerciseRequestError('Bài tập này chưa có tệp âm thanh.', 404)
+    }
+
+    const driveFileId = extractGoogleDriveFileId(rawAudioUrl)
+    if (!driveFileId) {
+      return { stream_url: rawAudioUrl, expires_in_seconds: null }
+    }
+
+    const exp = Math.floor(Date.now() / 1000) + AUDIO_STREAM_TOKEN_TTL_SECONDS
+    const token = this.signAudioStreamToken({
+      scope: 'exercise',
+      driveFileId,
+      userId: user.id,
+      exerciseId: validExerciseId,
+      exp,
+    })
+    return {
+      stream_url: `/api/exercises/audio-preview?token=${encodeURIComponent(token)}`,
+      expires_in_seconds: AUDIO_STREAM_TOKEN_TTL_SECONDS,
+    }
+  }
+
+  /**
+   * Cấp đường dẫn phát audio của một phần Listening trong bài tập.
+   * Link Drive phát gián tiếp qua backend proxy (signed token), link thường trả về URL trực tiếp.
+   */
+  async createSectionAudioStreamToken(
+    exerciseId: string,
+    sectionId: string,
+    user: AuthenticatedExerciseUser
+  ): Promise<{ stream_url: string; expires_in_seconds: number | null }> {
+    const validExerciseId = this.assertUuid(exerciseId, 'Mã bài tập')
+    const detail = await this.repo.findById(validExerciseId)
+    if (!detail) {
+      throw new ExerciseRequestError('Không tìm thấy bài tập.', 404)
+    }
+
+    await this.assertCourseAccess(detail.course_id, user)
+    if (user.role === 'STUDENT' && detail.status !== 'published') {
+      throw new ExerciseRequestError('Bài tập này chưa được công khai.', 403)
+    }
+
+    const section = (detail.sections ?? []).find((s) => s.id === sectionId)
+    if (!section || section.kind !== 'listening' || !section.audio_url) {
+      throw new ExerciseRequestError('Phần Listening này chưa có tệp âm thanh.', 404)
+    }
+
+    const driveFileId = extractGoogleDriveFileId(section.audio_url)
+    if (!driveFileId) {
+      return { stream_url: section.audio_url, expires_in_seconds: null }
+    }
+
+    const exp = Math.floor(Date.now() / 1000) + AUDIO_STREAM_TOKEN_TTL_SECONDS
+    const token = this.signAudioStreamToken({
+      scope: 'exercise',
+      driveFileId,
+      userId: user.id,
+      exerciseId: validExerciseId,
+      exp,
+    })
+    return {
+      stream_url: `/api/exercises/audio-preview?token=${encodeURIComponent(token)}`,
+      expires_in_seconds: AUDIO_STREAM_TOKEN_TTL_SECONDS,
     }
   }
 
@@ -1066,7 +1551,9 @@ export class ExercisesService {
     let rawAudioUrl: string | undefined
     if (
       question &&
-      (question.question_type === 'multiple_choice' || question.question_type === 'reorder')
+      (question.question_type === 'multiple_choice' ||
+        question.question_type === 'reorder' ||
+        question.question_type === 'fill_blank')
     ) {
       rawAudioUrl = question.audio_url
     } else if (question?.question_type === 'speaking') {

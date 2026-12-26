@@ -4,6 +4,7 @@ export type ImplementedQuestionType =
   | 'matching'
   | 'sentence_order'
   | 'speaking'
+  | 'writing'
 export type AllExerciseQuestionType = ImplementedQuestionType
 
 export type SentenceSplitMode = 'word' | 'phrase'
@@ -18,10 +19,14 @@ export interface MultipleChoiceQuestionDraft {
   allowMultiple: boolean
   options: string[]
   correctIndices: number[]
+  /** Bản dịch tiếng Việt của đáp án đúng (hiển thị khi học viên xem lại bài) */
+  correctAnswerTranslation?: string
 }
 
 export interface FillBlankDraftItem {
   acceptedAnswers: string[]
+  /** Bản dịch tiếng Việt tương ứng từng đáp án */
+  translations?: string[]
 }
 
 export interface FillBlankQuestionDraft {
@@ -30,6 +35,7 @@ export interface FillBlankQuestionDraft {
   label: string
   caseSensitive: boolean
   blanks: FillBlankDraftItem[]
+  audioUrl?: string
 }
 
 export interface MatchingPairItem {
@@ -69,12 +75,22 @@ export interface SpeakingQuestionDraft {
   promptNote: string
 }
 
+export interface WritingQuestionDraft {
+  id: string
+  type: 'writing'
+  label: string
+  imageUrl?: string
+  wordLimitMin: string
+  wordLimitMax: string
+}
+
 export type ExerciseQuestionDraft =
   | MultipleChoiceQuestionDraft
   | FillBlankQuestionDraft
   | MatchingQuestionDraft
   | SentenceOrderQuestionDraft
   | SpeakingQuestionDraft
+  | WritingQuestionDraft
 
 export interface SavedAdminExercise {
   id: string
@@ -189,6 +205,16 @@ export function createEmptySpeakingQuestion(): SpeakingQuestionDraft {
   }
 }
 
+export function createEmptyWritingQuestion(): WritingQuestionDraft {
+  return {
+    id: createLocalId('q-write'),
+    type: 'writing',
+    label: '',
+    wordLimitMin: '150',
+    wordLimitMax: '250',
+  }
+}
+
 export function validateExerciseBeforeSave(
   title: string,
   questions: ExerciseQuestionDraft[]
@@ -206,6 +232,25 @@ export function validateExerciseBeforeSave(
     if (q.type === 'speaking') {
       if (!q.label.trim()) {
         return `Câu ${num}: vui lòng nhập đề bài luyện nói.`
+      }
+      continue
+    }
+    if (q.type === 'writing') {
+      if (!q.label.trim()) {
+        return `Câu ${num}: vui lòng nhập đề bài viết.`
+      }
+      const minRaw = q.wordLimitMin.trim()
+      const maxRaw = q.wordLimitMax.trim()
+      const min = minRaw ? Number(minRaw) : null
+      const max = maxRaw ? Number(maxRaw) : null
+      if (min !== null && (!Number.isInteger(min) || min < 1)) {
+        return `Câu ${num}: số từ tối thiểu phải là số nguyên dương.`
+      }
+      if (max !== null && (!Number.isInteger(max) || max < 1)) {
+        return `Câu ${num}: số từ tối đa phải là số nguyên dương.`
+      }
+      if (min !== null && max !== null && max < min) {
+        return `Câu ${num}: số từ tối đa phải lớn hơn hoặc bằng số từ tối thiểu.`
       }
       continue
     }

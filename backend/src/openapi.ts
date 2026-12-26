@@ -48,7 +48,8 @@ const tags = [
   { name: 'Lessons', description: 'Curriculum topics, lessons, and learning material endpoints.' },
   { name: 'Workshops', description: 'Public workshop listing, student/guest registration (OTP for guests), payment status, and refund bank-info form.' },
   { name: 'Workshop Management', description: 'ADMIN-only workshop CRUD, registration toggle, cancellation, attendees, and manual refunds.' },
-  { name: 'Exercises', description: 'Course-level exercises (multiple choice, fill-in-the-blank, matching with text/image/audio, and sentence reorder) graded on a fixed 10-point scale.' },
+  { name: 'Exercises', description: 'Course-level exercises (multiple choice, fill-in-the-blank with audio for Listening, matching, sentence reorder, speaking, and teacher-graded writing) graded on a fixed 10-point scale. Supports time limits, optional due dates, and exercise-level audio.' },
+  { name: 'Notifications', description: 'In-app notifications for the logged-in user (grading completed, revision requested, exercise reminders).' },
 ]
 
 const adminSecurity = [{ bearerAuth: [] }]
@@ -491,6 +492,22 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/exercises/courses/{courseId}/my-attempts': {
+      get: {
+        tags: ['Exercises'],
+        summary: "Student's latest attempt history per exercise in a course (with grading status)",
+        operationId: 'getMyAttemptHistory',
+        parameters: [
+          { in: 'path', name: 'courseId', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': jsonResponse('Student attempt history per exercise'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Course not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
     '/api/exercises/{exerciseId}': {
       get: {
         tags: ['Exercises'],
@@ -623,6 +640,126 @@ export const openApiDocument = {
           '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
           '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
           '404': jsonResponse('Exercise or audio not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/exercises/{exerciseId}/audio-stream-token': {
+      post: {
+        tags: ['Exercises'],
+        summary: 'Resolve the play URL for the exercise-level audio (Listening)',
+        description: 'Returns a signed proxied URL for Google Drive audio, or the direct URL for Cloudinary/HTTP audio.',
+        operationId: 'createExerciseAudioStreamToken',
+        security: adminSecurity,
+        parameters: [
+          { in: 'path', name: 'exerciseId', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': jsonResponse('Audio stream URL (proxy token or direct URL)'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Exercise or audio not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/notifications': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'List current user notifications with unread count',
+        operationId: 'listNotifications',
+        security: adminSecurity,
+        responses: {
+          '200': jsonResponse('Latest 50 notifications and unread count'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/notifications/read-all': {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Mark all current user notifications as read',
+        operationId: 'markAllNotificationsRead',
+        security: adminSecurity,
+        responses: {
+          '200': jsonResponse('All notifications marked read'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/notifications/{notificationId}/read': {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Mark one notification as read',
+        operationId: 'markNotificationRead',
+        security: adminSecurity,
+        parameters: [
+          { in: 'path', name: 'notificationId', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': jsonResponse('Notification marked read'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Notification not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/exercises/{exerciseId}/reading-highlights': {
+      get: {
+        tags: ['Exercises'],
+        summary: "Get the student's saved highlights on the reading passage",
+        operationId: 'getReadingHighlights',
+        security: adminSecurity,
+        parameters: [
+          { in: 'path', name: 'exerciseId', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': jsonResponse('List of highlight ranges (character offsets in reading_passage)'),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Exercise not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+      put: {
+        tags: ['Exercises'],
+        summary: "Save the student's highlights on the reading passage (upsert)",
+        operationId: 'saveReadingHighlights',
+        security: adminSecurity,
+        parameters: [
+          { in: 'path', name: 'exerciseId', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['highlights'],
+                properties: {
+                  highlights: {
+                    type: 'object',
+                    description: "Map of sectionId (or 'default' for legacy passage) to highlight ranges",
+                    additionalProperties: {
+                      type: 'array',
+                      maxItems: 300,
+                      items: {
+                        type: 'object',
+                        required: ['start', 'end'],
+                        properties: {
+                          start: { type: 'integer', minimum: 0 },
+                          end: { type: 'integer', minimum: 1 },
+                          color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': jsonResponse('Highlights saved'),
+          '400': jsonResponse('Validation error', { $ref: '#/components/schemas/ErrorResponse' }),
+          '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
         },
       },
     },
@@ -1709,6 +1846,9 @@ export const openApiDocument = {
           title: { type: 'string', minLength: 1, maxLength: 200 },
           description: { type: 'string', nullable: true, maxLength: 2000 },
           time_limit_minutes: { type: 'integer', minimum: 1, maximum: 600, nullable: true },
+          due_date: { type: 'string', format: 'date-time', nullable: true, description: 'Optional submission deadline; submissions after this count as late' },
+          audio_url: { type: 'string', nullable: true, description: 'Exercise-level audio for Listening (Cloudinary direct URL or Google Drive share link)' },
+          reading_passage: { type: 'string', nullable: true, maxLength: 20000, description: 'Reading passage for Reading exercises; students can highlight it while doing' },
           max_score: { type: 'number', minimum: 0.1, maximum: 1000, default: 10 },
           status: { type: 'string', enum: ['draft', 'published', 'archived'], default: 'published' },
           questions: {
@@ -1718,14 +1858,15 @@ export const openApiDocument = {
               type: 'object',
               required: ['question_type', 'content'],
               properties: {
-                question_type: { type: 'string', enum: ['multiple_choice', 'fill_blank', 'matching', 'reorder'] },
+                question_type: { type: 'string', enum: ['multiple_choice', 'fill_blank', 'matching', 'reorder', 'writing'] },
                 content: { type: 'string' },
                 points: { type: 'number', minimum: 0.01, maximum: 100, default: 1 },
-                image_url: { type: 'string', description: 'Optional Cloudinary/HTTP image URL for multiple_choice' },
-                audio_url: { type: 'string', description: 'Optional Google Drive audio URL for multiple_choice' },
+                image_url: { type: 'string', description: 'Optional Cloudinary/HTTP image URL (multiple_choice / writing prompt attachment)' },
+                audio_url: { type: 'string', description: 'Optional audio URL (multiple_choice / fill_blank; Google Drive share link or direct URL)' },
                 allow_multiple: { type: 'boolean', default: false },
                 options: { type: 'array', items: { type: 'string' } },
                 correct_indices: { type: 'array', items: { type: 'integer', minimum: 0 } },
+                correct_answer_translation: { type: 'string', description: 'Optional Vietnamese translation of the correct answer shown in student review' },
                 case_sensitive: { type: 'boolean', default: false },
                 blanks: {
                   type: 'array',
@@ -1733,9 +1874,12 @@ export const openApiDocument = {
                     type: 'object',
                     properties: {
                       accepted_answers: { type: 'array', items: { type: 'string' } },
+                      translations: { type: 'array', items: { type: 'string' }, description: 'Optional Vietnamese translations aligned with accepted_answers' },
                     },
                   },
                 },
+                word_limit_min: { type: 'integer', minimum: 1, maximum: 2000, description: 'writing: minimum word count' },
+                word_limit_max: { type: 'integer', minimum: 1, maximum: 2000, description: 'writing: maximum word count' },
               },
             },
           },
@@ -1754,6 +1898,7 @@ export const openApiDocument = {
                 question_id: { type: 'string', format: 'uuid' },
                 selected_indices: { type: 'array', items: { type: 'integer', minimum: 0 } },
                 blank_answers: { type: 'array', items: { type: 'string' } },
+                text_content: { type: 'string', description: 'writing: essay text; creates a pending_review submission for teacher grading' },
               },
             },
           },

@@ -44,11 +44,23 @@ describe('GradingService', () => {
       ]),
       'revision_requested'
     )
+    // Nộp trễ: nộp sau hạn nộp (due date) của bài tập
     assert.equal(
-      deriveStudentStatus({ status: 'submitted', submitted_at: '2026-12-19T10:00:00Z' }, [
-        makeSubmission({ status: 'late' }),
-      ]),
+      deriveStudentStatus(
+        { status: 'submitted', submitted_at: '2026-12-19T10:00:00Z' },
+        [makeSubmission({ status: 'pending_review' })],
+        '2026-12-19T09:00:00Z'
+      ),
       'late'
+    )
+    // Nộp đúng hạn thì không tính trễ
+    assert.equal(
+      deriveStudentStatus(
+        { status: 'submitted', submitted_at: '2026-12-19T10:00:00Z' },
+        [makeSubmission({ status: 'pending_review' })],
+        '2026-12-19T12:00:00Z'
+      ),
+      'pending_review'
     )
     assert.equal(
       deriveStudentStatus({ status: 'submitted', submitted_at: '2026-12-19T10:00:00Z' }, [
@@ -72,6 +84,8 @@ describe('GradingService', () => {
         title: 'Writing Task 1',
         max_score: 10,
         time_limit_minutes: 30,
+        due_date: null,
+        course_slug: 'ngu-phap-tieng-anh',
       }),
       listEnrolledStudents: async () => [
         { student_id: STUDENT_1, full_name: 'Student One', email: 's1@test.com' },
@@ -128,6 +142,7 @@ describe('GradingService', () => {
         student_name: 'Student One',
         exercise_id: EXERCISE_ID,
         exercise_title: 'Writing Task 1',
+        course_slug: 'ngu-phap-tieng-anh',
       }),
       saveReview: async (
         _subId: string,
@@ -142,10 +157,14 @@ describe('GradingService', () => {
       },
     } as unknown as GradingRepository
 
-    const service = new GradingService(fakeRepo, async (payload) => {
-      emailedTo = payload.to
-      return true
-    })
+    const service = new GradingService(
+      fakeRepo,
+      async (payload) => {
+        emailedTo = payload.to
+        return true
+      },
+      async () => true
+    )
 
     await assert.rejects(
       () =>

@@ -18,6 +18,7 @@ import { lessonsRouter } from './modules/lessons/lessons.routes.js'
 import { ebooksRouter } from './modules/ebooks/ebooks.routes.js'
 import { exercisesRouter } from './modules/exercises/exercises.routes.js'
 import { gradingRouter } from './modules/grading/grading.routes.js'
+import { notificationsRouter } from './modules/notifications/notifications.routes.js'
 import { uploadsRouter } from './modules/uploads/uploads.routes.js'
 import { openApiDocument } from './openapi.js'
 
@@ -83,6 +84,7 @@ app.use('/api/lessons', lessonsRouter)
 app.use('/api/ebooks', ebooksRouter)
 app.use('/api/exercises', exercisesRouter)
 app.use('/api/grading', gradingRouter)
+app.use('/api/notifications', notificationsRouter)
 
 app.use('/api/payment', paymentsRouter)
 
