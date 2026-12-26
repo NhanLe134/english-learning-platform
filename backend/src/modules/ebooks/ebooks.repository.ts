@@ -333,7 +333,9 @@ export class EbooksRepository {
     const client = this.getClient()
     const { data: orders, error } = await client
       .from('ebook_orders')
-      .select('id, student_id, ebook_id, amount, status, buyer_email, buyer_name, created_at')
+      .select('id, student_id, ebook_id, amount, status, buyer_email, buyer_name, created_at, paid_at')
+      .eq('status', 'paid')
+      .order('paid_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
 
     if (error) {
@@ -379,6 +381,7 @@ export class EbooksRepository {
         amount: Number(r.amount ?? 0),
         status: r.status as EbookOrderRow['status'],
         created_at: String(r.created_at),
+        paid_at: typeof r.paid_at === 'string' ? r.paid_at : null,
         student_name:
           (typeof r.buyer_name === 'string' && r.buyer_name.trim()) ||
           student?.full_name ||

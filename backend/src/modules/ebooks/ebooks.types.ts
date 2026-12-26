@@ -42,6 +42,8 @@ export interface EbookOrderRow {
 }
 
 export interface AdminEbookOrderDetail extends EbookOrderRow {
+  /** Purchase (payment confirmation) time, ISO 8601. */
+  paid_at: string | null
   student_name: string
   student_email: string
   ebook_title: string
