@@ -565,10 +565,11 @@ describe('authentication service', () => {
     assert.notEqual(otpHash, otp)
     assert.equal(registrationOtpMatches(userId, otp, otpHash), true)
     assert.equal(registrationOtpMatches(userId, '000000', otpHash), otp === '000000')
-    assert.match(
-      renderRegistrationVerificationEmail('<Learner>', otp),
-      /&lt;Learner&gt;/
-    )
+    const verificationEmail = renderRegistrationVerificationEmail('<Learner>', otp)
+    assert.match(verificationEmail, /&lt;Learner&gt;/)
+    assert.match(verificationEmail, /Mã có hiệu lực trong 10 phút\. Không chia sẻ mã này với bất kỳ ai\./)
+    assert.match(verificationEmail, /Nếu bạn không yêu cầu, hãy bỏ qua email này\./)
+    assert.doesNotMatch(verificationEmail, /Hỗ trợ học viên/)
   })
 
   it('sends a Vietnamese verification email and enforces the resend cooldown', async () => {

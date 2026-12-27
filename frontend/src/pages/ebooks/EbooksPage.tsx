@@ -77,7 +77,7 @@ function EbookCard({
           >
             {ebook.price === 0 ? (
               <>
-                Tải xuống
+                Nhận eBook
                 <Download className="size-3.5" />
               </>
             ) : (
@@ -109,6 +109,7 @@ export function EbooksPage() {
   const [challengeId, setChallengeId] = useState<string | null>(null)
   const [maskedEmail, setMaskedEmail] = useState('')
   const [otpCode, setOtpCode] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [modalError, setModalError] = useState<string | null>(null)
   const [claimResult, setClaimResult] = useState<ClaimEbookResult | null>(null)
@@ -116,6 +117,12 @@ export function EbooksPage() {
   const [isPaidConfirmed, setIsPaidConfirmed] = useState(false)
   const [isPaymentProcessing, setIsPaymentProcessing] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [resendCooldown])
 
   useEffect(() => {
     const orderId = claimResult?.order?.id
@@ -203,11 +210,26 @@ export function EbooksPage() {
     setIsPaidConfirmed(false)
     setIsPaymentProcessing(false)
     setPaidConfirmedUrl(null)
+    if (user && accessToken) {
+      void ebookApi
+        .getMyContact(accessToken, refreshToken)
+        .then((contact) => {
+          if (contact.full_name) setFullName(contact.full_name)
+          if (contact.email) setEmailInput(contact.email)
+          if (contact.phone) setPhoneInput(contact.phone)
+        })
+        .catch(() => undefined)
+    }
   }
 
   async function handleRequestVerification(e?: React.FormEvent) {
     e?.preventDefault()
     if (!selectedEbook) return
+    const cleanedPhone = phoneInput.replace(/[\s.-]/g, '')
+    if (!/^(0|\+84)[35789]\d{8}$/.test(cleanedPhone)) {
+      setModalError('Số điện thoại không hợp lệ (VD: 0912345678).')
+      return
+    }
     setSubmitting(true)
     setModalError(null)
     try {
@@ -234,6 +256,7 @@ export function EbooksPage() {
       setChallengeId(res.challenge_id)
       setMaskedEmail(res.masked_email)
       setOtpCode('')
+      setResendCooldown(60)
       setModalStep('otp')
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Không thể xử lý yêu cầu ebook.')
@@ -614,11 +637,11 @@ export function EbooksPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={submitting}
+                      disabled={submitting || resendCooldown > 0}
                       onClick={() => void handleRequestVerification()}
-                      className="cursor-pointer text-brand-600 hover:text-brand-700 disabled:opacity-50"
+                      className="cursor-pointer text-brand-600 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-ink-400"
                     >
-                      Gửi lại mã
+                      {resendCooldown > 0 ? `Gửi lại mã sau ${resendCooldown}s` : 'Gửi lại mã'}
                     </button>
                   </div>
                   <div className="flex gap-2">

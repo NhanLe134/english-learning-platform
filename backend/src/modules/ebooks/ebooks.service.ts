@@ -1,7 +1,9 @@
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
-import { Resend } from 'resend'
 import { env } from '../../config/env.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
+import { emailButton, escapeEmailHtml, renderEmailShell } from '../../config/email-template.js'
 import { createSupabaseClient } from '../../config/supabase.js'
+import { verifyGoogleAuthInput } from '../auth/google.verifier.js'
 import { EbookRequestError } from './ebooks.errors.js'
 import { EbooksRepository, ebooksRepository } from './ebooks.repository.js'
 import type {
@@ -17,6 +19,7 @@ import type {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const VN_PHONE_PATTERN = /^(0|\+84)[35789]\d{8}$/
 const VALID_STATUSES: EbookStatus[] = ['draft', 'published', 'hidden']
 export const EBOOK_STORAGE_BUCKET = 'ebooks'
 export const MAX_EBOOK_PDF_BYTES = 50 * 1024 * 1024 // 50MB
@@ -24,6 +27,7 @@ const SUPABASE_FILE_PREFIX = `supabase://${EBOOK_STORAGE_BUCKET}/`
 const OTP_TTL_MS = 10 * 60 * 1000
 const OTP_MAX_ATTEMPTS = 5
 const VERIFICATION_TOKEN_TTL_MS = 30 * 60 * 1000
+const READER_SESSION_TTL_MS = 60 * 60 * 1000
 
 interface EbookOtpChallenge {
   ebookId: string
@@ -141,6 +145,46 @@ function verifyReadToken(token: string): { ebookId: string; email: string } {
   }
 }
 
+function buildReaderSessionToken(ebookId: string, email: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ eid: ebookId, em: email.trim().toLowerCase(), exp: Date.now() + READER_SESSION_TTL_MS }),
+    'utf8'
+  ).toString('base64url')
+  const sig = createHmac('sha256', getTokenSecret()).update(payload).digest('base64url')
+  return `${payload}.${sig}`
+}
+
+function verifyReaderSessionToken(token: string, ebookId: string, email: string): void {
+  const parts = token.split('.')
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    throw new EbookRequestError('Phiên đọc Ebook không hợp lệ hoặc đã hết hạn.', 401)
+  }
+  const [payloadB64, sigB64] = parts
+  const expectedSig = createHmac('sha256', getTokenSecret()).update(payloadB64).digest('base64url')
+  const provided = Buffer.from(sigB64)
+  const expected = Buffer.from(expectedSig)
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    throw new EbookRequestError('Phiên đọc Ebook không hợp lệ hoặc đã hết hạn.', 401)
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      eid?: unknown
+      em?: unknown
+      exp?: unknown
+    }
+    if (
+      payload.eid !== ebookId ||
+      payload.em !== email.trim().toLowerCase() ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= Date.now()
+    ) {
+      throw new Error('Invalid reader session')
+    }
+  } catch {
+    throw new EbookRequestError('Phiên đọc Ebook không hợp lệ hoặc đã hết hạn.', 401)
+  }
+}
+
 function buildReaderUrl(ebookId: string, email: string): string {
   const token = buildReadToken(ebookId, email)
   const base = env.frontendUrl.replace(/\/+$/, '')
@@ -199,27 +243,58 @@ export type EbookEmailSender = (payload: {
   to: string
   subject: string
   text: string
+  html?: string
 }) => Promise<boolean>
 
 async function defaultEmailSender(payload: {
   to: string
   subject: string
   text: string
+  html?: string
 }): Promise<boolean> {
-  if (!env.resendApiKey || !env.emailFrom || !payload.to) return false
+  if (!isResendConfigured(payload.to) || !env.emailFrom || !payload.to) return false
   try {
-    const resend = new Resend(env.resendApiKey)
-    await resend.emails.send({
+    await createResendClient(payload.to).emails.send({
       from: env.emailFrom,
       to: payload.to,
       subject: payload.subject,
       text: payload.text,
+      html: payload.html,
     })
     return true
   } catch (err) {
     console.warn('[Ebooks] Failed to send email:', err)
     return false
   }
+}
+
+function renderEbookDeliveryEmail(input: {
+  fullName: string
+  email: string
+  phone: string
+  title: string
+  readUrl: string
+  paid: boolean
+  amount?: number
+  orderCode?: string
+}): string {
+  const rows = `<tr><td style="padding:9px 0;color:#6b7076;font-size:13px;border-bottom:1px solid #e5e7eb">Tên Ebook</td><td align="right" style="padding:9px 0;color:#17181c;font-size:13px;font-weight:700;border-bottom:1px solid #e5e7eb">${escapeEmailHtml(input.title)}</td></tr><tr><td style="padding:9px 0;color:#6b7076;font-size:13px;border-bottom:1px solid #e5e7eb">Email đăng ký</td><td align="right" style="padding:9px 0;color:#17181c;font-size:13px;border-bottom:1px solid #e5e7eb;word-break:break-word">${escapeEmailHtml(input.email)}</td></tr><tr><td style="padding:9px 0;color:#6b7076;font-size:13px">Số điện thoại đăng ký</td><td align="right" style="padding:9px 0;color:#17181c;font-size:13px">${escapeEmailHtml(input.phone || 'Chưa cập nhật')}</td></tr>${input.paid ? `<tr><td style="padding:9px 0;color:#6b7076;font-size:13px;border-top:1px solid #e5e7eb">Mã đơn hàng</td><td align="right" style="padding:9px 0;color:#17181c;font-size:13px;font-weight:700;border-top:1px solid #e5e7eb">${escapeEmailHtml(input.orderCode ?? '')}</td></tr><tr><td style="padding:9px 0;color:#6b7076;font-size:13px">Trạng thái</td><td align="right" style="padding:9px 0;color:#065f46;font-size:13px;font-weight:700">Đã thanh toán${input.amount !== undefined ? ` · ${input.amount.toLocaleString('vi-VN')} đ` : ''}</td></tr>` : ''}`
+  return renderEmailShell({
+    subtitle: 'Tài liệu học tập & Ebook chính thức', badge: input.paid ? 'ĐÃ KÍCH HOẠT' : 'EBOOK MIỄN PHÍ', badgeTone: input.paid ? 'success' : 'brand',
+content: `
+  <h1 style="margin:0 0 12px;font-size:22px">Xin chào ${escapeEmailHtml(input.fullName)},</h1>
+  <p style="margin:0 0 20px;color:#3d4046;font-size:15px;line-height:1.65">
+    Cảm ơn bạn đã đăng ký nhận Ebook <strong>“${escapeEmailHtml(input.title)}”</strong> từ Your English Voice. Bạn có thể mở đọc trực tuyến ngay bằng nút bên dưới.
+  </p>
+  <div style="margin:0 0 24px">${emailButton('Đọc Ebook ngay', input.readUrl)}</div>
+  <div style="padding:16px 20px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px">
+    <div style="margin-bottom:8px;color:#6b7076;font-size:11px;font-weight:700;letter-spacing:.5px">THÔNG TIN TÀI LIỆU</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table>
+  </div>
+  <div style="margin-top:14px;padding:14px 16px;background:#fef1f2;border:1px solid #fbb5bc;border-radius:10px;color:#3d4046;font-size:13px;line-height:1.55">
+    <strong style="color:#c8102e">Lưu ý:</strong> Ebook chỉ được xem trực tuyến qua liên kết gửi về email này.
+  </div>
+`,  })
 }
 
 function buildVietQrUrl(amount: number, transferContent: string): string | null {
@@ -248,10 +323,16 @@ export class EbooksService {
     return this.repo.listAll()
   }
 
+  async getMyContact(
+    studentId: string
+  ): Promise<{ full_name: string; email: string; phone: string }> {
+    return this.repo.findStudentEmail(studentId)
+  }
+
   async listMyEbooks(studentId: string): Promise<OwnedEbookItem[]> {
-    const items = await this.repo.findOwnedEbooks(studentId)
-    if (items.length === 0) return []
     const student = await this.repo.findStudentEmail(studentId)
+    const items = await this.repo.findOwnedEbooks(studentId, student.email)
+    if (items.length === 0) return []
     return items.map((item) => ({
       ...item,
       reader_url: item.file_url ? buildReaderUrl(item.id, student.email) : null,
@@ -348,6 +429,9 @@ export class EbooksService {
     if (!EMAIL_PATTERN.test(email)) {
       throw new EbookRequestError('Địa chỉ email không hợp lệ.', 400)
     }
+    if (!VN_PHONE_PATTERN.test(phone.replace(/[\s.-]/g, ''))) {
+      throw new EbookRequestError('Số điện thoại không hợp lệ (VD: 0912345678).', 400)
+    }
     const ebook = await this.repo.findById(ebookId)
     if (!ebook || ebook.status !== 'published') {
       throw new EbookRequestError('Không tìm thấy Ebook này.', 404)
@@ -374,10 +458,14 @@ export class EbooksService {
         '',
         `    ${code}`,
         '',
-        'Mã có hiệu lực trong 10 phút. Vui lòng không chia sẻ mã này cho người khác.',
+        'Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với bất kỳ ai.',
         '',
-        'Trân trọng,\nYour English Voice',
+        'Nếu bạn không yêu cầu, hãy bỏ qua email này.',
       ].join('\n'),
+      html: renderEmailShell({
+        subtitle: 'Đưa tiếng nói của người Việt ra thế giới', badge: 'XÁC THỰC OTP',
+        content: `<h1 style="margin:0 0 14px;font-size:22px;line-height:1.35">Mã xác thực của bạn</h1><p style="margin:0 0 12px;color:#3d4046;font-size:15px;line-height:1.65">Xin chào <strong>${escapeEmailHtml(fullName)}</strong>,</p><p style="margin:0;color:#3d4046;font-size:15px;line-height:1.65">Mã xác thực 6 chữ số để tiếp tục nhận Ebook <strong>“${escapeEmailHtml(ebook.title)}”</strong> của bạn là:</p><div style="margin:22px 0 24px;padding:24px 16px;text-align:center;background:#fef1f2;border-radius:12px"><div style="color:#c8102e;font-size:34px;font-weight:700;letter-spacing:8px">${code}</div></div><p style="margin:0;color:#3d4046;font-size:15px;line-height:1.65">Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với bất kỳ ai.</p><p style="margin:12px 0 0;color:#3d4046;font-size:15px;line-height:1.65">Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>`,
+      }),
     })
 
     if (!emailSent) {
@@ -445,6 +533,9 @@ export class EbooksService {
     if (!fullName || !email || !phone) {
       throw new EbookRequestError('Vui lòng nhập đầy đủ họ tên, số điện thoại và email.', 400)
     }
+    if (!VN_PHONE_PATTERN.test(phone.replace(/[\s.-]/g, ''))) {
+      throw new EbookRequestError('Số điện thoại không hợp lệ (VD: 0912345678).', 400)
+    }
 
     // Guests must verify their email via OTP first; logged-in students skip OTP.
     if (!studentId) {
@@ -488,10 +579,10 @@ export class EbooksService {
           '',
           `Cảm ơn bạn đã đăng ký nhận Ebook "${ebook.title}".`,
           `Số điện thoại đăng ký: ${phone}`,
-          `Link đọc trực tuyến trên web: ${readerUrl}`,
           '',
           'Trân trọng,\nYour English Voice',
         ].join('\n'),
+        html: renderEbookDeliveryEmail({ fullName, email, phone, title: ebook.title, readUrl: readerUrl, paid: false }),
       })
       return {
         order,
@@ -597,10 +688,19 @@ export class EbooksService {
         `Xin chào ${student.full_name},`,
         '',
         `Đơn hàng mua Ebook "${ebook.title}" (${order.amount.toLocaleString('vi-VN')}đ) đã được xác nhận thành công.`,
-        `Link đọc trực tuyến trên web: ${readerUrl}`,
         '',
-        'Trân trọng,\nYour English Voice',
+        ,
       ].join('\n'),
+      html: renderEbookDeliveryEmail({
+        fullName: student.full_name,
+        email: student.email,
+        phone: '',
+        title: ebook.title,
+        readUrl: readerUrl,
+        paid: true,
+        amount: order.amount,
+        orderCode: `EBOOK${order.id.slice(0, 8).toUpperCase()}`,
+      }),
     })
 
     return {
@@ -698,8 +798,15 @@ export class EbooksService {
     }
   }
 
-  async getReaderMeta(token: string): Promise<{ title: string; viewer_email: string }> {
+  async getReaderMeta(token: string): Promise<{
+    title: string
+    viewer_email: string
+    google_client_id: string
+  }> {
     const { ebookId, email } = verifyReadToken(token)
+    if (!env.googleClientId) {
+      throw new EbookRequestError('Dịch vụ xác thực Google chưa được cấu hình.', 503)
+    }
     const ebook = await this.repo.findById(ebookId)
     if (!ebook) {
       throw new EbookRequestError('Không tìm thấy Ebook.', 404)
@@ -707,11 +814,33 @@ export class EbooksService {
     return {
       title: ebook.title,
       viewer_email: email,
+      google_client_id: env.googleClientId,
     }
   }
 
-  async getReaderPdfBuffer(token: string): Promise<{ buffer: Buffer; title: string }> {
-    const { ebookId } = verifyReadToken(token)
+  async verifyReaderGoogle(
+    token: string,
+    credential: string
+  ): Promise<{ reader_session_token: string }> {
+    const { ebookId, email } = verifyReadToken(token)
+    let googleIdentity: Awaited<ReturnType<typeof verifyGoogleAuthInput>>
+    try {
+      googleIdentity = await verifyGoogleAuthInput({ credential })
+    } catch {
+      throw new EbookRequestError('Không thể xác thực tài khoản Google.', 401)
+    }
+    if (googleIdentity.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      throw new EbookRequestError('Tài khoản Google không khớp với email đã mua Ebook.', 403)
+    }
+    return { reader_session_token: buildReaderSessionToken(ebookId, email) }
+  }
+
+  async getReaderPdfBuffer(
+    token: string,
+    readerSessionToken: string
+  ): Promise<{ buffer: Buffer; title: string }> {
+    const { ebookId, email } = verifyReadToken(token)
+    verifyReaderSessionToken(readerSessionToken, ebookId, email)
     const ebook = await this.repo.findById(ebookId)
     if (!ebook || !ebook.file_url) {
       throw new EbookRequestError('Ebook này chưa có tệp PDF để đọc.', 404)

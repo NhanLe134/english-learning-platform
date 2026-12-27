@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js'
-import { createResendClient } from '../../config/resend.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
 import {
   paymentConfirmationEmailRepository,
   type PaymentConfirmationEmailJob,
@@ -21,8 +21,8 @@ async function sendWithResend(
   job: PaymentConfirmationEmailJob,
   idempotencyKey: string,
 ): Promise<EmailSendResult> {
-  if (!env.resendApiKey || !env.emailFrom || !job.email) {
-    return { accepted: false, failureMessage: 'RESEND_API_KEY, EMAIL_FROM, or the registered student email is missing.' }
+  if (!job.email || !isResendConfigured(job.email) || !env.emailFrom) {
+    return { accepted: false, failureMessage: 'The recipient Resend API key, EMAIL_FROM, or the registered student email is missing.' }
   }
 
   const coursePath = job.courseSlug
@@ -30,7 +30,7 @@ async function sendWithResend(
     : '/courses'
   const courseUrl = new URL(coursePath, env.frontendUrl).toString()
   const email = renderPaymentConfirmationEmail(job, courseUrl)
-  const { error } = await createResendClient().emails.send({
+  const { error } = await createResendClient(job.email).emails.send({
     from: env.emailFrom,
     to: job.email,
     subject: email.subject,

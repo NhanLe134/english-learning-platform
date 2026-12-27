@@ -125,14 +125,22 @@ export class EbooksRepository {
     return Array.isArray(data) && data.length > 0
   }
 
-  async findOwnedEbooks(studentId: string): Promise<OwnedEbookItem[]> {
+  async findOwnedEbooks(studentId: string, studentEmail?: string): Promise<OwnedEbookItem[]> {
     const client = this.getClient()
-    const { data: orders, error } = await client
+    let query = client
       .from('ebook_orders')
       .select('id, ebook_id, created_at')
-      .eq('student_id', studentId)
       .eq('status', 'paid')
       .order('created_at', { ascending: false })
+
+    const cleanEmail = studentEmail?.trim()
+    if (cleanEmail) {
+      query = query.or(`student_id.eq.${studentId},buyer_email.ilike.${cleanEmail}`)
+    } else {
+      query = query.eq('student_id', studentId)
+    }
+
+    const { data: orders, error } = await query
 
     if (error) {
       throw new Error(`Không thể tải Ebook đã sở hữu: ${error.message}`, { cause: error })
@@ -395,16 +403,19 @@ export class EbooksRepository {
     })
   }
 
-  async findStudentEmail(studentId: string): Promise<{ email: string; full_name: string }> {
+  async findStudentEmail(
+    studentId: string
+  ): Promise<{ email: string; full_name: string; phone: string }> {
     const { data } = await this.getClient()
       .from('profiles')
-      .select('email, full_name')
+      .select('email, full_name, phone')
       .eq('id', studentId)
       .maybeSingle()
-    const row = data as { email?: string | null; full_name?: string | null } | null
+    const row = data as { email?: string | null; full_name?: string | null; phone?: string | null } | null
     return {
       email: row?.email?.trim() || '',
       full_name: row?.full_name?.trim() || 'Học viên',
+      phone: row?.phone?.trim() || '',
     }
   }
 }

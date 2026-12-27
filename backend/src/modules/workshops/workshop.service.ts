@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { renderEmailShell } from '../../config/email-template.js'
 import { env } from '../../config/env.js'
-import { createResendClient } from '../../config/resend.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
 import { buildSePayVietQrImageUrl } from '../../config/sepay.js'
 import { uploadImageBufferToCloudinary } from '../../config/cloudinary.js'
 import {
@@ -73,32 +74,24 @@ export interface WorkshopBankTransferEvent {
 type OtpSender = (to: string, subject: string, html: string) => Promise<void>
 
 async function sendOtpWithResend(to: string, subject: string, html: string): Promise<void> {
-  if (!env.resendApiKey || !env.emailFrom) throw new Error('RESEND_API_KEY or EMAIL_FROM is missing.')
-  const { error } = await createResendClient().emails.send({ from: env.emailFrom, to, subject, html })
+  if (!isResendConfigured(to) || !env.emailFrom) throw new Error('The recipient Resend API key or EMAIL_FROM is missing.')
+  const { error } = await createResendClient(to).emails.send({ from: env.emailFrom, to, subject, html })
   if (error) throw new Error(`Resend rejected the email (${error.name}): ${error.message}`)
 }
 
 export function renderGuestOtpEmail(fullName: string, workshopTitle: string, otp: string): string {
-  return `<!doctype html>
-<html lang="vi">
-  <body style="margin:0;background:#f7f7f7;font-family:Arial,sans-serif;color:#1a1c1d">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px">
-      <tr><td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#fff;border-radius:12px;padding:32px">
-          <tr><td>
-            <p style="margin:0 0 8px;color:#bc0002;font-weight:bold">YOUR ENGLISH VOICE · WORKSHOP</p>
-            <h1 style="margin:0 0 20px;font-size:22px">Xác minh email đăng ký workshop</h1>
-            <p>Xin chào ${escapeHtml(fullName)},</p>
-            <p>Bạn đang đăng ký workshop <strong>${escapeHtml(workshopTitle)}</strong>. Nhập mã sau để xác nhận email:</p>
-            <p style="margin:28px 0;text-align:center;font-size:32px;font-weight:bold;letter-spacing:10px;color:#bc0002">${otp}</p>
-            <p>Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với bất kỳ ai.</p>
-            <p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
-          </td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </body>
-</html>`
+  return renderEmailShell({
+    subtitle: 'Đưa tiếng nói của người Việt ra thế giới',
+    badge: 'XÁC THỰC OTP',
+    badgeTone: 'brand',
+    content: `<h1 style="margin:0 0 18px;font-size:21px;line-height:1.35;color:#17181c">Xác minh email đăng ký workshop</h1>
+      <p style="margin:0 0 12px">Xin chào <strong>${escapeHtml(fullName)}</strong>,</p>
+      <p style="margin:0 0 20px">Bạn đang đăng ký workshop <strong>${escapeHtml(workshopTitle)}</strong>. Nhập mã sau để xác nhận email:</p>
+      <div style="margin:24px 0;padding:18px;border-radius:12px;background:#fef1f2;text-align:center;font-size:32px;font-weight:800;letter-spacing:10px;color:#c8102e">${otp}</div>
+      <p style="margin:0 0 8px;font-size:13px;color:#6b7076">Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với bất kỳ ai.</p>
+      <p style="margin:0;font-size:13px;color:#6b7076">Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>`,
+    footerNote: 'Email được gửi tự động từ hệ thống Workshop.',
+  })
 }
 
 /* ------------------------------ Validation ------------------------------ */

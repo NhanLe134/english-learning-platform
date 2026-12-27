@@ -28,6 +28,15 @@ export class EbooksController {
     }
   }
 
+  async getMyContact(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await ebooksService.getMyContact(getAuthUserId(res))
+      res.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+
   async listMy(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await ebooksService.listMyEbooks(getAuthUserId(res))
@@ -174,10 +183,25 @@ export class EbooksController {
     }
   }
 
+  async verifyReaderGoogle(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body =
+        req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {}
+      const data = await ebooksService.verifyReaderGoogle(
+        String(body.token ?? ''),
+        String(body.credential ?? '')
+      )
+      res.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+
   async streamReaderPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const token = typeof req.query.token === 'string' ? req.query.token : ''
-      const { buffer } = await ebooksService.getReaderPdfBuffer(token)
+      const session = typeof req.query.session === 'string' ? req.query.session : ''
+      const { buffer } = await ebooksService.getReaderPdfBuffer(token, session)
       res.setHeader('Content-Type', 'application/pdf')
       res.setHeader('Content-Disposition', 'inline')
       res.setHeader('Cache-Control', 'private, no-store, max-age=0')

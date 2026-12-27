@@ -196,6 +196,12 @@ describe('payment confirmation email', () => {
     assert.match(email.html, /Đã thanh toán/)
   })
 
+  it('does not render a footer in the payment confirmation email', () => {
+    const email = renderPaymentConfirmationEmail(makeJob(), 'https://example.com/courses/course')
+
+    assert.doesNotMatch(email.html, /trangnn\.ulis@gmail\.com/)
+  })
+
   it('omits optional birth date and shows when telephone is unavailable', () => {
     const email = renderPaymentConfirmationEmail({
       ...makeJob(),

@@ -109,6 +109,19 @@ export const ebookApi = {
     return Array.isArray(json.data) ? json.data : []
   },
 
+  async getMyContact(
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<{ full_name: string; email: string; phone: string }> {
+    const json = await authFetch<{ full_name: string; email: string; phone: string }>(
+      '/my-contact',
+      { method: 'GET', cache: 'no-store' },
+      accessToken,
+      refreshAccessToken
+    )
+    return json.data ?? { full_name: '', email: '', phone: '' }
+  },
+
   async listMy(
     accessToken: string | null,
     refreshAccessToken: () => Promise<string>
@@ -346,13 +359,55 @@ export const ebookApi = {
     return json.data
   },
 
-  async getReaderMeta(token: string): Promise<{ title: string; viewer_email: string }> {
-    const res = await fetch(`${API_BASE_URL}/ebooks/read-meta?token=${encodeURIComponent(token)}`)
-    const json = (await res.json()) as ApiResponse<{ title: string; viewer_email: string }>
+  async getReaderMeta(
+    token: string
+  ): Promise<{ title: string; viewer_email: string; google_client_id: string }> {
+    const res = await fetch(`${API_BASE_URL}/ebooks/read-meta?token=${encodeURIComponent(token)}`, {
+      cache: 'no-store',
+    })
+    const json = (await res.json()) as ApiResponse<{
+      title: string
+      viewer_email: string
+      google_client_id: string
+    }>
     if (!res.ok || !json.success || !json.data) {
       throw new Error(json.message || 'Liên kết đọc ebook không hợp lệ.')
     }
     return json.data
+  },
+
+  async verifyReaderGoogle(
+    token: string,
+    credential: string
+  ): Promise<{ reader_session_token: string }> {
+    const res = await fetch(`${API_BASE_URL}/ebooks/read-verify-google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, credential }),
+    })
+    const json = (await res.json()) as ApiResponse<{ reader_session_token: string }>
+    if (!res.ok || !json.success || !json.data) {
+      throw new Error(json.message || 'Tài khoản Google không khớp với email mua Ebook.')
+    }
+    return json.data
+  },
+
+  async fetchReaderPdfBuffer(token: string, sessionToken: string): Promise<ArrayBuffer> {
+    const res = await fetch(
+      `${API_BASE_URL}/ebooks/read-stream?token=${encodeURIComponent(token)}&session=${encodeURIComponent(sessionToken)}`,
+      { cache: 'no-store' }
+    )
+    if (!res.ok) {
+      let msg = 'Không thể tải nội dung ebook.'
+      try {
+        const errJson = (await res.json()) as { message?: string }
+        if (errJson.message) msg = errJson.message
+      } catch {
+        // Ignore non-JSON error body
+      }
+      throw new Error(msg)
+    }
+    return res.arrayBuffer()
   },
 
   getReaderStreamUrl(token: string): string {

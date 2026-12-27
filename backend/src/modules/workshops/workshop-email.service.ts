@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js'
-import { createResendClient } from '../../config/resend.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
 import { workshopEmailRepository, type WorkshopEmailRepository } from './workshop-email.repository.js'
 import { renderWorkshopEmail } from './workshop-email.js'
 import { signWorkshopToken } from './workshop.helpers.js'
@@ -20,13 +20,13 @@ export function buildRefundFormUrl(refundId: string): string {
 }
 
 async function sendWithResend(job: WorkshopEmailJob, idempotencyKey: string): Promise<EmailSendResult> {
-  if (!env.resendApiKey || !env.emailFrom) {
-    return { accepted: false, failureMessage: 'RESEND_API_KEY or EMAIL_FROM is missing.' }
+  if (!isResendConfigured(job.registration.email) || !env.emailFrom) {
+    return { accepted: false, failureMessage: 'The recipient Resend API key or EMAIL_FROM is missing.' }
   }
   const email = renderWorkshopEmail(job, {
     refundFormUrl: job.refund ? buildRefundFormUrl(job.refund.id) : null,
   })
-  const { error } = await createResendClient().emails.send({
+  const { error } = await createResendClient(job.registration.email).emails.send({
     from: env.emailFrom,
     to: job.registration.email,
     subject: email.subject,

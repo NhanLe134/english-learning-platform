@@ -29,8 +29,11 @@ export const ebooksRouter = Router()
 // Public catalog (hides file_url)
 ebooksRouter.get('/', (req, res, next) => ebooksController.listPublic(req, res, next))
 
-// Signed web reader routes (no login required, validated by HMAC token sent via email)
+// Signed web reader routes (verified via Google 1-tap matching purchaser email; no system account required)
 ebooksRouter.get('/read-meta', (req, res, next) => ebooksController.getReaderMeta(req, res, next))
+ebooksRouter.post('/read-verify-google', (req, res, next) =>
+  ebooksController.verifyReaderGoogle(req, res, next)
+)
 ebooksRouter.get('/read-stream', (req, res, next) => ebooksController.streamReaderPdf(req, res, next))
 
 // Public email OTP verification routes (required before claiming/ordering any ebook)
@@ -52,6 +55,9 @@ ebooksRouter.post('/:ebookId/claim', authenticateOptional, (req, res, next) =>
 )
 
 // Authenticated student routes
+ebooksRouter.get('/my-contact', authenticate, (req, res, next) =>
+  ebooksController.getMyContact(req, res, next)
+)
 ebooksRouter.get('/my', authenticate, (req, res, next) =>
   ebooksController.listMy(req, res, next)
 )

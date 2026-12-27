@@ -1,5 +1,5 @@
-import { Resend } from 'resend'
 import { env } from '../../config/env.js'
+import { createResendClient, hasResendConfiguration, isResendConfigured } from '../../config/resend.js'
 import { notificationsService } from '../notifications/notifications.service.js'
 import { GradingRequestError } from './grading.errors.js'
 import { GradingRepository, gradingRepository } from './grading.repository.js'
@@ -28,12 +28,11 @@ async function defaultEmailSender(payload: {
   subject: string
   text: string
 }): Promise<boolean> {
-  if (!env.resendApiKey || !env.emailFrom || !payload.to) {
+  if (!isResendConfigured(payload.to) || !env.emailFrom || !payload.to) {
     return false
   }
   try {
-    const resend = new Resend(env.resendApiKey)
-    await resend.emails.send({
+    await createResendClient(payload.to).emails.send({
       from: env.emailFrom,
       to: payload.to,
       subject: payload.subject,
@@ -385,7 +384,7 @@ export class GradingService {
     }
 
     const profiles = await this.repo.findProfilesByIds(validIds)
-    const emailConfigured = Boolean(env.resendApiKey && env.emailFrom)
+    const emailConfigured = Boolean(env.emailFrom && hasResendConfiguration())
     let sentCount = 0
     let skippedCount = 0
 

@@ -91,7 +91,15 @@ export const env = {
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME ?? '',
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY ?? '',
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET ?? '',
-  resendApiKey: process.env.RESEND_API_KEY ?? '',
+  resendApiKey:
+    process.env.RESEND_API_KEY ||
+    process.env.RESEND_API_KEY_C ||
+    process.env.RESEND_API_KEY_B ||
+    process.env.RESEND_API_KEY_A ||
+    '',
+  resendApiKeyA: process.env.RESEND_API_KEY_A ?? '',
+  resendApiKeyB: process.env.RESEND_API_KEY_B ?? '',
+  resendApiKeyC: process.env.RESEND_API_KEY_C ?? '',
   emailFrom: process.env.EMAIL_FROM ?? '',
   sepayApiKey: process.env.SEPAY_API_KEY ?? '',
   sepayMerchantId,

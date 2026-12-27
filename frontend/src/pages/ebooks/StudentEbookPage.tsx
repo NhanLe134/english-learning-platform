@@ -33,6 +33,7 @@ export function StudentEbookPage() {
   const [challengeId, setChallengeId] = useState<string | null>(null)
   const [maskedEmail, setMaskedEmail] = useState('')
   const [otpCode, setOtpCode] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [claimResult, setClaimResult] = useState<ClaimEbookResult | null>(null)
   const [isPaidConfirmed, setIsPaidConfirmed] = useState(false)
@@ -72,6 +73,12 @@ export function StudentEbookPage() {
   useEffect(() => {
     void loadData()
   }, [loadData])
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [resendCooldown])
 
   useEffect(() => {
     const orderId = claimResult?.order?.id
@@ -118,11 +125,26 @@ export function StudentEbookPage() {
     setIsPaymentProcessing(false)
     setPaidConfirmedUrl(null)
     setError(null)
+    if (user && accessToken) {
+      void ebookApi
+        .getMyContact(accessToken, refreshToken)
+        .then((contact) => {
+          if (contact.full_name) setFullName(contact.full_name)
+          if (contact.email) setEmail(contact.email)
+          if (contact.phone) setPhone(contact.phone)
+        })
+        .catch(() => undefined)
+    }
   }
 
   const handleRequestVerification = async (e?: FormEvent) => {
     e?.preventDefault()
     if (!selectedEbook) return
+    const cleanedPhone = phone.replace(/[\s.-]/g, '')
+    if (!/^(0|\+84)[35789]\d{8}$/.test(cleanedPhone)) {
+      setError('Số điện thoại không hợp lệ (VD: 0912345678).')
+      return
+    }
     setSubmitting(true)
     setError(null)
     try {
@@ -152,6 +174,7 @@ export function StudentEbookPage() {
       setChallengeId(res.challenge_id)
       setMaskedEmail(res.masked_email)
       setOtpCode('')
+      setResendCooldown(60)
       setModalStep('otp')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể xử lý yêu cầu Ebook.')
@@ -326,7 +349,7 @@ export function StudentEbookPage() {
                               onClick={() => openClaimModal(item)}
                               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#C8102E] px-3 text-xs font-bold text-white hover:bg-[#A60D26]"
                             >
-                              {item.price === 0 ? 'Nhận miễn phí' : 'Mua Ebook'}
+                              {item.price === 0 ? 'Nhận eBook' : 'Mua Ebook'}
                             </button>
                           </div>
                         </div>
@@ -585,11 +608,11 @@ export function StudentEbookPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={submitting}
+                    disabled={submitting || resendCooldown > 0}
                     onClick={() => void handleRequestVerification()}
-                    className="cursor-pointer text-[#C8102E] hover:text-[#A60D26] disabled:opacity-50"
+                    className="cursor-pointer text-[#C8102E] hover:text-[#A60D26] disabled:cursor-not-allowed disabled:text-slate-400"
                   >
-                    Gửi lại mã
+                    {resendCooldown > 0 ? `Gửi lại mã sau ${resendCooldown}s` : 'Gửi lại mã'}
                   </button>
                 </div>
                 <button

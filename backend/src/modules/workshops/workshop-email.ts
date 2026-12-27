@@ -1,3 +1,4 @@
+import { renderEmailShell } from '../../config/email-template.js'
 import { escapeHtml } from './workshop.helpers.js'
 import type { WorkshopEmailJob, WorkshopRefundReason } from './workshop.types.js'
 
@@ -35,23 +36,13 @@ const REFUND_REASON_TEXT: Record<WorkshopRefundReason, string> = {
 }
 
 function layout(title: string, body: string): string {
-  return `<!doctype html>
-<html lang="vi">
-  <body style="margin:0;background:#f7f7f7;font-family:Arial,sans-serif;color:#1a1c1d">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px">
-      <tr><td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border-radius:12px;padding:32px">
-          <tr><td>
-            <p style="margin:0 0 8px;color:#bc0002;font-weight:bold">YOUR ENGLISH VOICE · WORKSHOP</p>
-            <h1 style="margin:0 0 20px;font-size:22px">${title}</h1>
-            ${body}
-            <p style="margin:28px 0 0;color:#777;font-size:13px">Your English Voice – Đưa tiếng nói của người Việt ra thế giới</p>
-          </td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </body>
-</html>`
+  return renderEmailShell({
+    subtitle: 'Đưa tiếng nói của người Việt ra thế giới',
+    badge: 'WORKSHOP',
+    badgeTone: 'success',
+    content: `<h1 style="margin:0 0 18px;font-size:21px;line-height:1.35;color:#17181c">${title}</h1>${body}`,
+    footerNote: 'Email được gửi tự động từ hệ thống Workshop.',
+  })
 }
 
 function workshopSummary(job: WorkshopEmailJob): string {

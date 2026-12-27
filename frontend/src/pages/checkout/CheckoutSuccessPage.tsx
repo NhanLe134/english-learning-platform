@@ -110,14 +110,11 @@ function CheckoutSuccessView({ initialOrder }: { initialOrder?: CreateOrderRespo
       return Date.now() - startedAt.current >= Math.max(paymentConfirmationTimeoutMs, 16 * 60 * 1000)
     }
 
-    const syncPaidUrl = () => {
-      try {
-        if (window.location.pathname !== '/checkout/success') {
-          window.history.replaceState(null, '', `/checkout/success?orderId=${encodeURIComponent(orderId)}`)
-        }
-      } catch {
-        // History replacement is optional.
-      }
+    const redirectToPaymentConfirmation = () => {
+      if (window.location.pathname === '/checkout/success') return
+      // A full navigation lets AppRoutes mount the confirmation screen immediately.
+      // The destination re-fetches the server-authoritative paid order before showing details.
+      window.location.replace(`/checkout/success?orderId=${encodeURIComponent(orderId)}`)
     }
 
     const refresh = async () => {
@@ -133,7 +130,7 @@ function CheckoutSuccessView({ initialOrder }: { initialOrder?: CreateOrderRespo
           expiresAtRef.current = Date.parse(current.expiredAt)
         }
         if (current.status === 'paid') {
-          syncPaidUrl()
+          redirectToPaymentConfirmation()
         }
         if (isTerminalOrderStatus(current.status)) stopWatching?.()
         setError('')
@@ -196,13 +193,7 @@ function CheckoutSuccessView({ initialOrder }: { initialOrder?: CreateOrderRespo
         expiresAtRef.current = Date.parse(current.expiredAt)
       }
       if (current.status === 'paid') {
-        try {
-          if (window.location.pathname !== '/checkout/success') {
-            window.history.replaceState(null, '', `/checkout/success?orderId=${encodeURIComponent(orderId)}`)
-          }
-        } catch {
-          // History replacement is optional.
-        }
+        window.location.replace(`/checkout/success?orderId=${encodeURIComponent(orderId)}`)
       }
       setError('')
       setTimedOut(false)

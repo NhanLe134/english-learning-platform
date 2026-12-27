@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { env } from '../../config/env.js'
-import { createResendClient } from '../../config/resend.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
 import type { UserProfile } from '../users/users.types.js'
 import { AuthError } from './auth.errors.js'
 import { usersService } from '../users/users.service.js'
@@ -239,12 +239,12 @@ export class AuthService {
     private readonly users: UserService = authRepository,
     private readonly store: AuthStore = authRepository,
     private readonly sendTemporaryPasswordEmail: AuthEmailSender = async (email) => {
-      const { error } = await createResendClient().emails.send(email)
+      const { error } = await createResendClient(email.to).emails.send(email)
       if (error) throw new Error('Resend rejected the temporary password email')
     },
     private readonly courses: CourseSelectionService = courseService,
     private readonly sendVerificationEmail: AuthEmailSender = async (email) => {
-      const { error } = await createResendClient().emails.send(email)
+      const { error } = await createResendClient(email.to).emails.send(email)
       if (error) throw new Error('Resend rejected the verification email')
     },
     private readonly adminAuth: AdminAuthProvider = usersService
@@ -373,9 +373,9 @@ export class AuthService {
     this.assertSigningSecretConfigured()
     const normalizedEmail = email.trim().toLowerCase()
     if (!isValidEmail(normalizedEmail)) throw new AuthError('Invalid email address', 400)
-    if (!env.emailFrom || !env.resendApiKey) {
+    if (!env.emailFrom || !isResendConfigured(normalizedEmail)) {
       throw new AuthError(
-        'Email verification is unavailable. Configure RESEND_API_KEY and EMAIL_FROM.',
+        'Email verification is unavailable. Configure the recipient Resend API key and EMAIL_FROM.',
         503
       )
     }
@@ -796,7 +796,7 @@ export class AuthService {
   async forgotPassword(email: string): Promise<ForgotPasswordResult> {
     const normalizedEmail = email.trim().toLowerCase()
     if (!isValidEmail(normalizedEmail)) return { message: GENERIC_FORGOT_MESSAGE }
-    if (!env.emailFrom || !env.resendApiKey) {
+    if (!env.emailFrom || !isResendConfigured(normalizedEmail)) {
       throw new AuthError('Password recovery email is unavailable. Please try again later.', 503)
     }
     let storedUser: UserProfile | null = null

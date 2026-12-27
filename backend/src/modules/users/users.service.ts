@@ -1,6 +1,7 @@
 import { usersRepository } from './users.repository.js'
 import type { CreateUserDto, PaginatedResult, UserProfile, UserQueryParams } from './users.types.js'
 import { env } from '../../config/env.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
 
 export class UsersService {
   async setAvatarIfMissing(userId: string, avatarUrl: string): Promise<UserProfile | null> {
@@ -63,11 +64,9 @@ export class UsersService {
     }, password)
 
     // Optional: Send a welcome email without including the account password.
-    if (env.resendApiKey && env.emailFrom) {
+    if (isResendConfigured(createdProfile.email) && env.emailFrom) {
       try {
-        const { Resend } = await import('resend')
-        const resend = new Resend(env.resendApiKey)
-        await resend.emails.send({
+        await createResendClient(createdProfile.email).emails.send({
           from: env.emailFrom,
           to: createdProfile.email,
           subject: 'Tài khoản Your English Voice của bạn đã được khởi tạo',

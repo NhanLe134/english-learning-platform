@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js'
-import { createResendClient } from '../../config/resend.js'
+import { createResendClient, isResendConfigured } from '../../config/resend.js'
 import { AuthError } from '../auth/auth.errors.js'
 import { teacherRepository } from './teacher.repository.js'
 import type { UserStatus } from '../users/users.types.js'
@@ -14,7 +14,7 @@ function htmlEscape(value: string): string {
 
 export class TeacherService {
   private async sendLink(input: { email: string; name: string; token: string; kind: 'activate' | 'reset' }): Promise<boolean> {
-    if (!env.resendApiKey || !env.emailFrom) return false
+    if (!isResendConfigured(input.email) || !env.emailFrom) return false
     const path = input.kind === 'activate' ? '/teacher/activate' : '/teacher/reset-password'
     const link = new URL(path, env.frontendUrl)
     link.searchParams.set('token', input.token)
@@ -25,7 +25,7 @@ export class TeacherService {
       ? '[Your English Voice] Kích hoạt tài khoản giáo viên'
       : '[Your English Voice] Đặt lại mật khẩu giáo viên'
     const action = isActivation ? 'Kích hoạt tài khoản' : 'Đặt lại mật khẩu'
-    const { error } = await createResendClient().emails.send({
+    const { error } = await createResendClient(input.email).emails.send({
       from: env.emailFrom,
       to: input.email,
       subject,
