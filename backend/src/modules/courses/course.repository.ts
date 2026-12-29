@@ -413,6 +413,55 @@ export class CourseRepository {
     return categories.sort((a, b) => a.localeCompare(b, 'vi'))
   }
 
+  /**
+   * Enrollment and revenue totals for [startIso, endIso). Pages through rows
+   * because Supabase caps a single response at 1000 rows.
+   */
+  async getStatisticsBetween(
+    startIso: string,
+    endIso: string
+  ): Promise<{ enrolledStudents: number; revenue: number }> {
+    const client = this.clientFactory()
+    const batchSize = 1000
+
+    const students = new Set<string>()
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await client
+        .from('course_enrollments')
+        .select('id, student_id')
+        .gte('enrolled_at', startIso)
+        .lt('enrolled_at', endIso)
+        .neq('status', 'cancelled')
+        .order('id', { ascending: true })
+        .range(offset, offset + batchSize - 1)
+      if (error) throw new Error(`Unable to load course enrollments: ${error.message}`)
+      const rows = (data ?? []) as Array<{ student_id: string }>
+      for (const row of rows) students.add(row.student_id)
+      if (rows.length < batchSize) break
+    }
+
+    let revenue = 0
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await client
+        .from('course_orders')
+        .select('id, amount')
+        .eq('status', 'paid')
+        .gte('paid_at', startIso)
+        .lt('paid_at', endIso)
+        .order('id', { ascending: true })
+        .range(offset, offset + batchSize - 1)
+      if (error) throw new Error(`Unable to load paid course orders: ${error.message}`)
+      const rows = (data ?? []) as Array<{ amount: number | string | null }>
+      for (const row of rows) {
+        const amount = Number(row.amount ?? 0)
+        if (Number.isFinite(amount)) revenue += amount
+      }
+      if (rows.length < batchSize) break
+    }
+
+    return { enrolledStudents: students.size, revenue }
+  }
+
   // Lấy bảng phân bố khóa — giáo viên cho danh sách khóa
   private async layTeacherIdsTheoKhoa(courseIds: string[]): Promise<Map<string, string[]>> {
     const map = new Map<string, string[]>()

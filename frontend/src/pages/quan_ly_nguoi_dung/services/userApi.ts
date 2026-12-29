@@ -127,6 +127,8 @@ export const userApi = {
     const offset = (page - 1) * limit
 
     let query = directSupabaseClient.from('profiles').select('id,email,full_name,nickname,phone_number,role,avatar_url,status,is_verified,created_at,updated_at', { count: 'exact' })
+      // Deactivated (deleted) accounts are never listed.
+      .neq('status', 'deactivated')
 
     if (filters.search && filters.search.trim()) {
       const s = filters.search.trim()
@@ -140,7 +142,7 @@ export const userApi = {
     if (filters.status === 'open') {
       query = query.in('status', ['active', 'pending'])
     } else if (filters.status === 'closed') {
-      query = query.in('status', ['locked', 'deactivated'])
+      query = query.eq('status', 'locked')
     }
 
     query = query.order('created_at', { ascending: false }).range(offset, offset + limit - 1)
@@ -302,30 +304,25 @@ export const userApi = {
   },
 
   /**
-   * Export CSV file
+   * Download an Excel (.xlsx) file of all users, ignoring the current filters
    */
-  async exportCsv(
-    filters: Partial<UserFilterState>,
+  async exportExcel(
     accessToken: string | null,
     refreshAccessToken: () => Promise<string>
   ): Promise<void> {
-    const params = new URLSearchParams()
-    if (filters.search) params.append('search', filters.search)
-    if (filters.role && filters.role !== 'ALL') params.append('role', filters.role)
-    if (filters.status && filters.status !== 'ALL') params.append('status', filters.status)
-
-    const response = await authenticatedFetch(`${API_BASE_URL}/users/export?${params.toString()}`, {
+    const response = await authenticatedFetch(`${API_BASE_URL}/users/export`, {
       headers: authHeaders(accessToken),
     }, accessToken, refreshAccessToken)
     if (!response.ok) {
-      throw new Error('Lỗi xuất file CSV từ Supabase')
+      const json = await response.json().catch(() => null) as { message?: string } | null
+      throw new Error(json?.message || 'Không thể xuất file Excel danh sách người dùng')
     }
 
     const blob = await response.blob()
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `engmaster_users_${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `danh_sach_nguoi_dung_${new Date().toISOString().slice(0, 10)}.xlsx`
     document.body.appendChild(a)
     a.click()
     a.remove()

@@ -150,13 +150,6 @@
   color: var(--color-primary);
 }
 
-.nav-item-red-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--color-primary);
-  border-radius: 50%;
-}
-
 /* --------------------------------------------------------------------------
    MAIN CONTENT AREA & TOP HEADER (PURE WHITE BACKGROUND)
    -------------------------------------------------------------------------- */

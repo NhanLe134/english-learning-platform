@@ -1322,15 +1322,27 @@ describe('authentication service', () => {
     assert.equal(store.sessions.size, 1)
   })
 
-  it('rejects login for an inactive account', async () => {
+  it('rejects login for a locked account with an explicit locked error', async () => {
     const { service, users, store } = setup()
     users.users.set(sampleUser.id, { ...sampleUser, status: 'locked' })
 
-    await expectAuthError(
+    const error = await expectAuthError(
       () => service.login(sampleUser.email, 'Correct-Horse-Password!'),
+      403
+    )
+    assert.equal(error.errorCode, 'ACCOUNT_LOCKED')
+    assert.equal(store.sessions.size, 0)
+  })
+
+  it('does not reveal a locked account when the password is wrong', async () => {
+    const { service, users } = setup()
+    users.users.set(sampleUser.id, { ...sampleUser, status: 'locked' })
+
+    const error = await expectAuthError(
+      () => service.login(sampleUser.email, 'Wrong-Password-123!'),
       401
     )
-    assert.equal(store.sessions.size, 0)
+    assert.equal(error.errorCode, undefined)
   })
 
   it('does not authenticate an unverified registration or retain its legacy sessions', async () => {

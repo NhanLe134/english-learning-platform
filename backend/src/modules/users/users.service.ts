@@ -1,4 +1,5 @@
 import { usersRepository } from './users.repository.js'
+import { buildUsersWorkbook } from './users.excel.js'
 import type { CreateUserDto, PaginatedResult, UserProfile, UserQueryParams } from './users.types.js'
 import { env } from '../../config/env.js'
 import { createResendClient, isResendConfigured } from '../../config/resend.js'
@@ -158,26 +159,12 @@ export class UsersService {
   }
 
   /**
-   * Export users list as UTF-8 CSV with BOM for Excel compatibility
+   * Export every listed user (all roles and statuses, deleted accounts excluded)
+   * as a formatted .xlsx workbook.
    */
-  async exportCsv(params: UserQueryParams): Promise<string> {
-    const { items } = await usersRepository.findUsers({ ...params, limit: 10000, page: 1 })
-    
-    const headers = ['ID', 'Họ và tên', 'Nickname', 'Email', 'Số điện thoại', 'Vai trò', 'Trạng thái', 'Ngày tạo']
-    
-    const rows = items.map((u) => [
-      `"${u.id}"`,
-      `"${u.full_name.replace(/"/g, '""')}"`,
-      `"${(u.nickname ?? '').replace(/"/g, '""')}"`,
-      `"${u.email}"`,
-      `"${u.phone_number ?? ''}"`,
-      `"${u.role}"`,
-      `"${u.status}"`,
-      `"${new Date(u.created_at).toLocaleString('vi-VN')}"`,
-    ])
-
-    // Include UTF-8 BOM (\uFEFF) so Excel properly decodes Vietnamese characters
-    return '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n')
+  async exportExcel(): Promise<Buffer> {
+    const users = await usersRepository.findAllForExport()
+    return buildUsersWorkbook(users)
   }
 
   /**

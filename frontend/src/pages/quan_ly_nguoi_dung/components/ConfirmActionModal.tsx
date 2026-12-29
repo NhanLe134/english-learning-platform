@@ -63,7 +63,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
           description: (
             <>
               Bạn có chắc chắn muốn <strong>{user.role === 'TEACHER' ? 'vô hiệu hóa tài khoản giáo viên' : 'xóa người dùng'}</strong>{' '}
-              <strong className="text-highlight">{user.full_name}</strong> (<code>{user.email}</code>) khỏi hệ thống? {user.role === 'TEACHER' ? 'Tài khoản sẽ bị khóa vĩnh viễn và các phiên hiện tại sẽ bị thu hồi.' : <>Hành động này sẽ xóa dữ liệu vĩnh viễn khỏi cơ sở dữ liệu Supabase và <strong>không thể hoàn tác</strong>.</>}
+              <strong className="text-highlight">{user.full_name}</strong> (<code>{user.email}</code>) khỏi hệ thống? {user.role === 'TEACHER' ? 'Tài khoản sẽ bị ẩn khỏi danh sách, không thể đăng nhập, các phiên hiện tại bị thu hồi và email được giải phóng để có thể đăng ký lại. Lịch sử khóa học/giảng dạy vẫn được giữ.' : <>Hành động này sẽ xóa dữ liệu vĩnh viễn khỏi cơ sở dữ liệu Supabase và <strong>không thể hoàn tác</strong>.</>}
             </>
           ),
         }

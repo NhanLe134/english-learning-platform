@@ -5,6 +5,7 @@ import type {
   CourseCatalogEntry,
   CourseLevel,
   CourseListFilters,
+  CourseMonthlyStatistics,
   EnrolledCourseItem,
   ManagedCourse,
   ManagedCourseInput,
@@ -43,6 +44,34 @@ export class CourseService {
   // Danh sách phân loại riêng biệt (cho dropdown trong form thêm/sửa khóa)
   async getDistinctCategories(): Promise<string[]> {
     return this.repository.findDistinctCategories()
+  }
+
+  /**
+   * Monthly enrollment/revenue figures. `month` is YYYY-MM in Vietnam time
+   * (UTC+7); it defaults to the current month there.
+   */
+  async getMonthlyStatistics(month: unknown, now = new Date()): Promise<CourseMonthlyStatistics> {
+    const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
+    let year: number
+    let monthIndex: number
+    if (month === undefined || month === '') {
+      const vietnamNow = new Date(now.getTime() + VIETNAM_OFFSET_MS)
+      year = vietnamNow.getUTCFullYear()
+      monthIndex = vietnamNow.getUTCMonth()
+    } else {
+      const match = typeof month === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month) : null
+      if (!match) throw new CourseRequestError('Month must use the YYYY-MM format.', 400)
+      year = Number(match[1])
+      monthIndex = Number(match[2]) - 1
+    }
+
+    const start = new Date(Date.UTC(year, monthIndex, 1) - VIETNAM_OFFSET_MS)
+    const end = new Date(Date.UTC(year, monthIndex + 1, 1) - VIETNAM_OFFSET_MS)
+    const totals = await this.repository.getStatisticsBetween(start.toISOString(), end.toISOString())
+    return {
+      month: `${year}-${String(monthIndex + 1).padStart(2, '0')}`,
+      ...totals,
+    }
   }
 
   async listManagedCourses(query: Record<string, unknown>): Promise<ManagedCoursePage> {

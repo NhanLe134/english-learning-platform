@@ -62,6 +62,15 @@ export class CourseController {
     }
   }
 
+  async getMonthlyStatistics(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const statistics = await courseService.getMonthlyStatistics(request.query.month)
+      response.status(200).json({ success: true, data: statistics })
+    } catch (error) {
+      this.handleError(error, response, next)
+    }
+  }
+
   async listManagedCourses(
     request: Request,
     response: Response,

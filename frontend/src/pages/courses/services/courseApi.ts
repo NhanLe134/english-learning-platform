@@ -1,4 +1,4 @@
-import type { Course, CourseFilters, CourseInput, CoursePagination } from '../types'
+import type { Course, CourseFilters, CourseInput, CourseMonthlyStatistics, CoursePagination } from '../types'
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -62,6 +62,21 @@ export const courseApi = {
       refreshAccessToken
     )
     if (!Array.isArray(response.data)) return []
+    return response.data
+  },
+
+  /** Học viên đăng ký và doanh thu của tháng hiện tại (giờ Việt Nam) */
+  async getMonthlyStatistics(
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<CourseMonthlyStatistics> {
+    const response = await authenticatedRequest<CourseMonthlyStatistics>(
+      '/statistics',
+      { method: 'GET' },
+      accessToken,
+      refreshAccessToken
+    )
+    if (!response.data) throw new Error('Máy chủ không trả về số liệu thống kê.')
     return response.data
   },
 

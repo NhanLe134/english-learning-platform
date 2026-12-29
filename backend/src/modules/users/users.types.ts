@@ -29,13 +29,13 @@ export type UserStatusGroup = 'open' | 'closed'
 
 export const USER_STATUS_GROUPS: Record<UserStatusGroup, UserStatus[]> = {
   open: ['active', 'pending'],
-  closed: ['locked', 'deactivated'],
+  closed: ['locked'],
 }
 
 export interface UserQueryParams {
   search?: string
   role?: 'ALL' | UserRole
-  /** open = active + pending (can be used), closed = locked + deactivated */
+  /** open = active + pending (can be used), closed = locked (deactivated accounts are deleted and never listed) */
   status?: 'ALL' | UserStatus | UserStatusGroup
   page?: number
   limit?: number

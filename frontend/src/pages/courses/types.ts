@@ -51,6 +51,14 @@ export interface CourseFilters {
   limit: number
 }
 
+/** Số liệu theo tháng (giờ Việt Nam) từ GET /courses/admin/statistics */
+export interface CourseMonthlyStatistics {
+  /** YYYY-MM */
+  month: string
+  enrolledStudents: number
+  revenue: number
+}
+
 export interface CoursePagination {
   page: number
   limit: number

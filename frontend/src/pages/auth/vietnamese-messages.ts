@@ -38,6 +38,7 @@ const EXACT_ERROR_MAP: ReadonlyArray<readonly [string, string]> = [
   ['date of birth must be a valid date in the past.', 'Ngày sinh phải là một ngày hợp lệ trong quá khứ.'],
   ['please enter a valid phone number.', 'Please enter a valid phone number.'],
   ['one or more selected courses are unavailable.', 'Một hoặc nhiều khóa học đã chọn hiện không khả dụng.'],
+  ['this account has been locked. please contact the administrator.', 'Tài khoản của bạn đã bị khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ.'],
   ['complete course payment before logging in.', 'Vui lòng hoàn tất thanh toán khóa học trước khi đăng nhập.'],
   ['complete email verification before signing in with google.', 'Vui lòng hoàn tất xác minh email trước khi đăng nhập bằng Google.'],
   ['please confirm your email address before signing in.', 'Vui lòng xác nhận địa chỉ email trước khi đăng nhập.'],

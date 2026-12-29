@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Download,
   Edit3,
   GraduationCap,
   Image as ImageIcon,
@@ -28,7 +27,7 @@ import { userApi } from '../quan_ly_nguoi_dung/services/userApi'
 import type { UserProfile } from '../quan_ly_nguoi_dung/types'
 import { CourseDrawer, type CourseDrawerMode } from './components/CourseDrawer'
 import { courseApi } from './services/courseApi'
-import type { Course, CourseFilters, CourseInput, CoursePagination } from './types'
+import type { Course, CourseFilters, CourseInput, CourseMonthlyStatistics, CoursePagination } from './types'
 
 const initialFilters: CourseFilters = {
   search: '',
@@ -99,6 +98,12 @@ export function CourseManagementPage() {
   const [actionLoading, setActionLoading] = useState(false)
   const [teachers, setTeachers] = useState<UserProfile[]>([])
   const [allCategories, setAllCategories] = useState<string[]>([])
+  const [stats, setStats] = useState<CourseMonthlyStatistics | null>(null)
+  const [statsError, setStatsError] = useState<string | null>(null)
+  const [browserMonth] = useState(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  })
   const latestRequest = useRef(0)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -180,6 +185,32 @@ export function CourseManagementPage() {
       cancelled = true
     }
   }, [accessToken, refreshSession])
+
+  // Số liệu tháng hiện tại cho hai thẻ thống kê
+  useEffect(() => {
+    if (!accessToken) return
+    let cancelled = false
+    courseApi
+      .getMonthlyStatistics(accessToken, async () => (await refreshSession()).accessToken)
+      .then((result) => {
+        if (cancelled) return
+        setStats(result)
+        setStatsError(null)
+      })
+      .catch(() => {
+        if (!cancelled) setStatsError('Không tải được số liệu tháng này')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [accessToken, refreshSession])
+
+  // "2026-12" → T12 và 12/2026; trước khi có dữ liệu thì dùng tháng hiện tại của trình duyệt
+  const [statsYear, statsMonth] = (stats?.month ?? browserMonth).split('-').map(Number)
+  const monthBadge = `T${statsMonth}`
+  const monthText = `${statsMonth}/${statsYear}`
+  const statsDisplay = (format: (value: CourseMonthlyStatistics) => string) =>
+    stats ? format(stats) : statsError ? '—' : '…'
 
   const updateFilters = (updates: Partial<CourseFilters>) => {
     setFilters((current) => ({ ...current, ...updates }))
@@ -292,17 +323,6 @@ export function CourseManagementPage() {
               </p>
             </div>
             <div className="flex items-center gap-3">
-              {/* TODO (người dùng tự làm): xuất danh sách khóa học ra Excel */}
-              <button
-              type="button"
-              disabled
-              title="Tính năng sẽ được cập nhật sau"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3.5 text-[12px] font-semibold text-slate-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all duration-150 ease-out hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-98 disabled:opacity-50"
-            >
-              <Download size={14} />
-              Xuất Excel
-            </button>
-
               <button
                 type="button"
                 onClick={() => setDrawerState({ mode: 'create', course: null })}
@@ -314,18 +334,22 @@ export function CourseManagementPage() {
             </div>
           </div>
 
-          {/* Hai thẻ số liệu.
-              TODO (người dùng tự làm): nối số liệu thật —
-              - Tổng học viên đăng ký: chưa có endpoint (có thể tổng hợp từ course_enrollments)
-              - Doanh thu khóa học: chưa có endpoint theo khóa (chỉ có /api/payment/admin/statistics toàn cục) */}
+          {/* Hai thẻ số liệu của tháng hiện tại (giờ Việt Nam) */}
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:max-w-[62%]">
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+                <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
                   Tổng học viên đăng ký
+                  <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold tracking-normal text-brand-700">
+                    {monthBadge}
+                  </span>
                 </p>
-                <p className="mt-2 text-3xl font-bold text-ink-900">0</p>
-                <p className="mt-1 text-xs text-ink-400">Số liệu sẽ được cập nhật sau</p>
+                <p className="mt-2 text-3xl font-bold text-ink-900">
+                  {statsDisplay((s) => s.enrolledStudents.toLocaleString('vi-VN'))}
+                </p>
+                <p className="mt-1 text-xs text-ink-400">
+                  {statsError ?? `Học viên đăng ký khoá học trong tháng ${monthText}`}
+                </p>
               </div>
               <span className="flex size-11 items-center justify-center rounded-lg bg-brand-50">
                 <GraduationCap size={20} className="text-brand-600" />
@@ -333,11 +357,18 @@ export function CourseManagementPage() {
             </div>
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+                <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
                   Doanh thu khóa học
+                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold tracking-normal text-amber-700">
+                    {monthBadge}
+                  </span>
                 </p>
-                <p className="mt-2 text-3xl font-bold text-ink-900">0 ₫</p>
-                <p className="mt-1 text-xs text-ink-400">Số liệu sẽ được cập nhật sau</p>
+                <p className="mt-2 text-3xl font-bold text-ink-900">
+                  {statsDisplay((s) => formatPrice(s.revenue))}
+                </p>
+                <p className="mt-1 text-xs text-ink-400">
+                  {statsError ?? `Tổng tiền đơn đã thanh toán trong tháng ${monthText}`}
+                </p>
               </div>
               <span className="flex size-11 items-center justify-center rounded-lg bg-amber-50">
                 <Banknote size={20} className="text-amber-500" />

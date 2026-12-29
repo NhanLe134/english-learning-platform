@@ -72,7 +72,6 @@ export const UserTable: React.FC<UserTableProps> = ({ users, loading, onActionCl
               const open = isUserOpen(user.status)
               const role = ROLE_BADGE[user.role] ?? ROLE_BADGE.STUDENT
               const awaitingFirstPurchase = user.role === 'STUDENT' && user.status === 'pending'
-              const isRemovedTeacher = user.role === 'TEACHER' && user.status === 'deactivated'
 
               return (
                 <tr key={user.id} className={`transition-colors hover:bg-slate-50/70 ${open ? '' : 'bg-slate-50/40'}`}>
@@ -159,17 +158,15 @@ export const UserTable: React.FC<UserTableProps> = ({ users, loading, onActionCl
                           <Pencil size={14} />
                         </button>
                       )}
-                      {!isRemovedTeacher && (
-                        <button
-                          type="button"
-                          className={`${btnIcon} hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600`}
-                          title={user.role === 'TEACHER' ? 'Vô hiệu hóa tài khoản giáo viên' : 'Xóa người dùng vĩnh viễn'}
-                          aria-label="Xóa"
-                          onClick={() => onActionClick(user, 'delete')}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className={`${btnIcon} hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600`}
+                        title={user.role === 'TEACHER' ? 'Vô hiệu hóa tài khoản giáo viên' : 'Xóa người dùng vĩnh viễn'}
+                        aria-label="Xóa"
+                        onClick={() => onActionClick(user, 'delete')}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </td>
                 </tr>

@@ -21,6 +21,9 @@ coursesRouter.use('/admin', authenticate, authorize('ADMIN'))
 coursesRouter.get('/admin/categories', (request, response, next) =>
   courseController.getCategories(request, response, next)
 )
+coursesRouter.get('/admin/statistics', (request, response, next) =>
+  courseController.getMonthlyStatistics(request, response, next)
+)
 coursesRouter.get('/admin', (request, response, next) =>
   courseController.listManagedCourses(request, response, next)
 )

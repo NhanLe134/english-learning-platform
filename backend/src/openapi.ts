@@ -173,6 +173,30 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/courses/admin/statistics': {
+      get: {
+        tags: ['Courses'],
+        summary: 'Monthly enrollment and revenue statistics',
+        description:
+          'ADMIN only. For one calendar month in Vietnam time (UTC+7): enrolledStudents counts distinct students with a non-cancelled enrollment created in the month; revenue sums paid course orders by paid_at.',
+        operationId: 'getCourseMonthlyStatistics',
+        security: adminSecurity,
+        parameters: [
+          {
+            in: 'query',
+            name: 'month',
+            description: 'YYYY-MM. Defaults to the current month in Vietnam time.',
+            schema: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$', example: '2026-12' },
+          },
+        ],
+        responses: {
+          '200': jsonResponse('Monthly statistics', {
+            $ref: '#/components/schemas/CourseMonthlyStatisticsResponse',
+          }),
+          ...adminResponses,
+        },
+      },
+    },
     '/api/courses/admin': {
       get: {
         tags: ['Courses'],
@@ -773,7 +797,7 @@ export const openApiDocument = {
         parameters: [
           { in: 'query', name: 'search', schema: { type: 'string' }, description: 'Search name, email, phone number, or nickname.' },
           { in: 'query', name: 'role', schema: { type: 'string', enum: ['ALL', 'STUDENT', 'TEACHER', 'ADMIN'], default: 'ALL' } },
-          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'open', 'closed', 'active', 'locked', 'pending', 'deactivated'], default: 'ALL' }, description: 'open = active + pending, closed = locked + deactivated' },
+          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'open', 'closed', 'active', 'locked', 'pending'], default: 'ALL' }, description: 'open = active + pending, closed = locked. Deactivated (deleted) accounts are never listed.' },
           { in: 'query', name: 'page', schema: { type: 'integer', minimum: 1, default: 1 } },
           { in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
         ],
@@ -798,19 +822,19 @@ export const openApiDocument = {
     '/api/users/export': {
       get: {
         tags: ['User Management'],
-        summary: 'Export users as CSV',
-        description: 'ADMIN only. Exports up to 10,000 matching profiles.',
-        operationId: 'exportUsersCsv',
+        summary: 'Export all users as Excel',
+        description:
+          'ADMIN only. Exports every user of all roles and statuses (deleted/deactivated accounts excluded) as a formatted .xlsx workbook. Query filters are not applied.',
+        operationId: 'exportUsersExcel',
         security: adminSecurity,
-        parameters: [
-          { in: 'query', name: 'search', schema: { type: 'string' } },
-          { in: 'query', name: 'role', schema: { type: 'string', enum: ['ALL', 'STUDENT', 'TEACHER', 'ADMIN'] } },
-          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'active', 'locked', 'pending'] } },
-        ],
         responses: {
           '200': {
-            description: 'CSV file',
-            content: { 'text/csv': { schema: { type: 'string' } } },
+            description: 'Excel workbook',
+            content: {
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+                schema: { type: 'string', format: 'binary' },
+              },
+            },
           },
           ...adminResponses,
         },
@@ -867,7 +891,7 @@ export const openApiDocument = {
         tags: ['User Management'], summary: 'List teacher accounts', operationId: 'listTeachers', security: adminSecurity,
         parameters: [
           { in: 'query', name: 'search', schema: { type: 'string' } },
-          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'active', 'locked', 'pending', 'deactivated'] } },
+          { in: 'query', name: 'status', schema: { type: 'string', enum: ['ALL', 'active', 'locked', 'pending'] }, description: 'Deactivated (deleted) teachers are never listed.' },
           { in: 'query', name: 'page', schema: { type: 'integer', minimum: 1 } },
           { in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 100 } },
         ],
@@ -884,7 +908,7 @@ export const openApiDocument = {
       patch: { tags: ['User Management'], summary: 'Edit teacher profile', operationId: 'updateTeacher', security: adminSecurity, parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['full_name'], properties: { full_name: { type: 'string' }, nickname: { type: 'string' }, phone_number: { type: 'string' } } } } } }, responses: { '200': jsonResponse('Updated teacher profile'), ...adminResponses } },
     },
     '/api/teachers/admin/{id}/status': {
-      patch: { tags: ['User Management'], summary: 'Change teacher account status', operationId: 'updateTeacherStatus', security: adminSecurity, parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['active', 'locked', 'pending', 'deactivated'] } } } } } }, responses: { '200': jsonResponse('Updated teacher status'), ...adminResponses } },
+      patch: { tags: ['User Management'], summary: 'Change teacher account status', description: 'Setting status to deactivated deletes the teacher: the profile is kept for course history, but sign-in is removed, sessions are revoked, the email and Google identity are released for re-registration, and the account is hidden from admin lists. It cannot be reactivated.', operationId: 'updateTeacherStatus', security: adminSecurity, parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['active', 'locked', 'pending', 'deactivated'] } } } } } }, responses: { '200': jsonResponse('Updated teacher status'), ...adminResponses } },
     },
     '/api/teachers/admin/{id}/activation/resend': {
       post: { tags: ['User Management'], summary: 'Resend teacher activation link', operationId: 'resendTeacherActivation', security: adminSecurity, parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { '202': jsonResponse('Activation email queued or sent'), ...adminResponses } },
@@ -956,6 +980,8 @@ export const openApiDocument = {
       post: {
         tags: ['Authentication'],
         summary: 'Log in',
+        description:
+          'Wrong email or password returns 401 "Invalid email or password". A correct password for a locked or deactivated account returns 403 with code ACCOUNT_LOCKED.',
         operationId: 'login',
         requestBody: jsonBody('LoginRequest'),
         responses: {
@@ -1433,6 +1459,22 @@ export const openApiDocument = {
             properties: {
               success: { type: 'boolean', example: true },
               data: { $ref: '#/components/schemas/ManagedCourse' },
+            },
+          },
+          CourseMonthlyStatisticsResponse: {
+            type: 'object',
+            required: ['success', 'data'],
+            properties: {
+              success: { type: 'boolean', example: true },
+              data: {
+                type: 'object',
+                required: ['month', 'enrolledStudents', 'revenue'],
+                properties: {
+                  month: { type: 'string', example: '2026-12' },
+                  enrolledStudents: { type: 'integer', minimum: 0 },
+                  revenue: { type: 'number', minimum: 0, description: 'VND' },
+                },
+              },
             },
           },
           ManagedCoursePageResponse: {

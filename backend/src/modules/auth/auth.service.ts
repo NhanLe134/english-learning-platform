@@ -173,6 +173,17 @@ function genericCredentialsError(): AuthError {
   return new AuthError('Invalid email or password', 401)
 }
 
+// Only thrown after the password (or Google identity) has been verified, so it
+// does not reveal whether an email is registered to someone guessing passwords.
+function accountLockedError(): AuthError {
+  return new AuthError(
+    'This account has been locked. Please contact the administrator.',
+    403,
+    undefined,
+    'ACCOUNT_LOCKED'
+  )
+}
+
 function invalidTokenError(): AuthError {
   return new AuthError('Invalid or expired authentication token', 401)
 }
@@ -559,7 +570,7 @@ export class AuthService {
     if (user.role !== 'ADMIN') {
       throw new AuthError('This account is not permitted to sign in through Admin authentication.', 403, undefined, 'ADMIN_ROLE_REQUIRED')
     }
-    if (user.status !== 'active') throw genericCredentialsError()
+    if (user.status !== 'active') throw accountLockedError()
     try {
       await this.adminAuth.verifyEmail(user.id)
     } catch (error) {
@@ -595,7 +606,7 @@ export class AuthService {
       throw new AuthError('Complete course payment before logging in.', 403)
     }
     if (user.status !== 'active' && !(user.role === 'TEACHER' && user.status === 'pending')) {
-      throw genericCredentialsError()
+      throw accountLockedError()
     }
     try {
       return await this.createSession(user)
@@ -653,7 +664,7 @@ export class AuthService {
       throw new AuthError('Complete course payment before logging in.', 403)
     }
     if (user.status !== 'active' && !(user.role === 'TEACHER' && user.status === 'pending')) {
-      throw new AuthError('Tài khoản này đã bị khóa hoặc ngừng hoạt động.', 403)
+      throw accountLockedError()
     }
 
     try {

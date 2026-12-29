@@ -11,7 +11,7 @@ usersRouter.use(authenticate, authorize('ADMIN'))
 usersRouter.get('/', (req, res, next) => usersController.getUsers(req, res, next))
 
 // Export CSV
-usersRouter.get('/export', (req, res, next) => usersController.exportCsv(req, res, next))
+usersRouter.get('/export', (req, res, next) => usersController.exportExcel(req, res, next))
 
 // Create teacher or admin
 usersRouter.post('/', (req, res, next) => usersController.createUser(req, res, next))

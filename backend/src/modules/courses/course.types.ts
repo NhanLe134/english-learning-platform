@@ -111,3 +111,12 @@ export interface EnrolledCourseItem {
   last_active: string | null
   teacher: CourseTeacher | null
 }
+
+export interface CourseMonthlyStatistics {
+  /** Calendar month in Vietnam time, formatted YYYY-MM. */
+  month: string
+  /** Distinct students with a non-cancelled enrollment created in the month. */
+  enrolledStudents: number
+  /** Sum of paid course order amounts whose payment landed in the month (VND). */
+  revenue: number
+}

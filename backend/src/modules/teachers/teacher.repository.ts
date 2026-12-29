@@ -58,7 +58,8 @@ export class TeacherRepository {
     const page = Math.max(1, Number(params.page) || 1)
     const limit = Math.max(1, Math.min(100, Number(params.limit) || 10))
     const values: unknown[] = []
-    const filters = ["role = 'TEACHER'"]
+    // Deactivated (deleted) teachers are never listed.
+    const filters = ["role = 'TEACHER'", "status <> 'deactivated'"]
     if (params.search?.trim()) {
       values.push(`%${params.search.trim()}%`)
       filters.push(`(full_name ILIKE $${values.length} OR email ILIKE $${values.length} OR phone_number ILIKE $${values.length})`)
@@ -149,7 +150,46 @@ export class TeacherRepository {
     return row ? mapUser(row) : null
   }
 
+  /**
+   * "Delete" a teacher: the profile row is kept (courses, classes and grading
+   * reference it), but the account is deactivated, hidden from admin lists,
+   * cannot sign in, and its email/Google identity are released for reuse.
+   */
+  async deactivate(id: string): Promise<UserProfile | null> {
+    const client = await getDatabasePool().connect()
+    try {
+      await client.query('BEGIN')
+      const { rows } = await client.query(
+        `UPDATE public.profiles
+         SET status='deactivated',
+             original_email=COALESCE(original_email,email),
+             email='deleted+' || id::text || '@deleted.invalid',
+             deleted_at=COALESCE(deleted_at,now()),
+             updated_at=now()
+         WHERE id=$1 AND role='TEACHER'
+         RETURNING ${USER_COLUMNS}`,
+        [id]
+      )
+      const row = rows[0] as Record<string, unknown> | undefined
+      if (!row) { await client.query('ROLLBACK'); return null }
+      await client.query(`DELETE FROM public.auth_credentials WHERE user_id=$1`, [id])
+      await client.query(`DELETE FROM public.auth_identities WHERE profile_id=$1`, [id])
+      await client.query(`UPDATE public.auth_registration_details SET google_id=NULL WHERE user_id=$1`, [id])
+      await client.query(`UPDATE public.teacher_activation_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL`, [id])
+      await client.query(`UPDATE public.password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL`, [id])
+      await client.query(
+        `UPDATE public.auth_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1 AND revoked_at IS NULL`, [id]
+      )
+      await client.query('COMMIT')
+      return mapUser(row)
+    } catch (error) {
+      await this.rollback(client, error, 'teacher deactivation')
+      throw error
+    } finally { client.release() }
+  }
+
   async updateStatus(id: string, status: 'active' | 'locked' | 'pending' | 'deactivated'): Promise<UserProfile | null> {
+    if (status === 'deactivated') return this.deactivate(id)
     const { rows } = await getDatabasePool().query(
       `UPDATE public.profiles SET status=$2,updated_at=now()
        WHERE id=$1 AND role='TEACHER' AND NOT ($2='active' AND status='pending')

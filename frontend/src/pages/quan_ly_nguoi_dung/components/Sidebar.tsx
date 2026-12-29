@@ -17,63 +17,54 @@ export const Sidebar: React.FC<SidebarProps> = ({
     id: string
     label: string
     icon: typeof Users
-    badgeDot: boolean
     href?: string
   }[] = [
     {
       id: 'quan_ly_nguoi_dung',
       label: 'Quản lý người dùng',
       icon: Users,
-      badgeDot: true,
       href: '/admin/users',
     },
     {
       id: 'khoa_hoc_bai_tap',
       label: 'Khoá học & Bài tập',
       icon: BookOpen,
-      badgeDot: false,
       href: '/admin/courses',
     },
     {
       id: 'daily_word',
       label: 'Daily Word & Lịch',
       icon: CalendarDays,
-      badgeDot: false,
       href: '/admin/daily-word',
     },
     {
       id: 'lop_hoc_giang_day',
       label: 'Lớp học & Giảng dạy',
       icon: GraduationCap,
-      badgeDot: false,
       // Chưa có trang — chưa gắn href
     },
     {
       id: 'bao_cao_thong_ke',
       label: 'Chấm bài & Thống kê',
       icon: BarChart3,
-      badgeDot: false,
       href: '/admin/grading',
     },
     {
       id: 'workshop',
       label: 'Quản lý workshop',
       icon: Presentation,
-      badgeDot: false,
       href: '/admin/workshops',
     },
     {
       id: 'quan_ly_ebook',
       label: 'Quản lý Ebook',
       icon: BookOpen,
-      badgeDot: false,
       href: '/admin/ebooks',
     },
     {
       id: 'thanh_toan',
       label: 'Quản lý thanh toán',
       icon: CreditCard,
-      badgeDot: false,
       href: '/admin/payments',
     },
   ]
@@ -111,7 +102,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <Icon size={18} className="nav-item-icon" />
                   <span className="nav-item-label">{item.label}</span>
                 </div>
-                {item.badgeDot && <span className="nav-item-red-dot" />}
               </button>
             )
           })}

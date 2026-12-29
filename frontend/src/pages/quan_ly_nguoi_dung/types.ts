@@ -5,7 +5,8 @@ export type UserStatus = 'active' | 'locked' | 'pending' | 'deactivated'
  * The admin only works with two states.
  * open   = active, or pending (a student who has not bought a course yet; the backend
  *          still blocks their login until the first payment)
- * closed = locked, or deactivated (a removed teacher)
+ * closed = locked
+ * Deactivated accounts are deleted teachers: the backend never lists them.
  */
 export type UserStatusFilter = 'ALL' | 'open' | 'closed'
 

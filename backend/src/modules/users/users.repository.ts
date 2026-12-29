@@ -44,6 +44,38 @@ export class UsersRepository {
   }
 
   /**
+   * Every listed (non-deactivated) user, newest first, for the admin export.
+   * Paged in batches because Supabase caps a single response at 1000 rows.
+   */
+  async findAllForExport(): Promise<UserProfile[]> {
+    if (!this.hasSupabaseConfig()) {
+      throw new Error(
+        'Chưa cấu hình Supabase! Vui lòng điền SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY vào file backend/.env để lấy dữ liệu từ Supabase.'
+      )
+    }
+
+    const client = createSupabaseClient()
+    const batchSize = 1000
+    const users: UserProfile[] = []
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await client
+        .from('profiles')
+        .select(USER_COLUMNS)
+        .neq('status', 'deactivated')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + batchSize - 1)
+
+      if (error) {
+        throw new Error(`Lỗi truy vấn bảng "profiles" trên Supabase: ${error.message} (Code: ${error.code || 'UNKNOWN'})`)
+      }
+      const rows = data ?? []
+      users.push(...rows.map((row) => this.mapRowToProfile(row)))
+      if (rows.length < batchSize) return users
+    }
+  }
+
+  /**
    * Find users from Supabase PostgreSQL database
    */
   async findUsers(params: UserQueryParams): Promise<PaginatedResult<UserProfile>> {
@@ -58,7 +90,8 @@ export class UsersRepository {
     }
 
     const client = createSupabaseClient()
-    let query = client.from('profiles').select(USER_COLUMNS, { count: 'exact' })
+    // Deactivated (deleted) accounts are never listed.
+    let query = client.from('profiles').select(USER_COLUMNS, { count: 'exact' }).neq('status', 'deactivated')
 
     if (params.search && params.search.trim()) {
       const s = params.search.trim()

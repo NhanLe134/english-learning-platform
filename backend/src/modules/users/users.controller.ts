@@ -173,23 +173,16 @@ export class UsersController {
 
   /**
    * GET /api/users/export
-   * Export users list as CSV file
+   * Export all users as a formatted Excel (.xlsx) file
    */
-  async exportCsv(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async exportExcel(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const queryParams: UserQueryParams = {
-        search: req.query.search ? String(req.query.search) : undefined,
-        role: req.query.role ? (String(req.query.role).toUpperCase() as 'ALL' | UserRole) : 'ALL',
-        status: req.query.status && String(req.query.status).toLowerCase() !== 'all'
-          ? String(req.query.status).toLowerCase() as UserQueryParams['status']
-          : 'ALL',
-      }
+      const workbook = await usersService.exportExcel()
+      const date = new Date().toISOString().slice(0, 10)
 
-      const csvData = await usersService.exportCsv(queryParams)
-
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8')
-      res.setHeader('Content-Disposition', 'attachment; filename="engmaster_users.csv"')
-      res.status(200).send(csvData)
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.setHeader('Content-Disposition', `attachment; filename="danh_sach_nguoi_dung_${date}.xlsx"`)
+      res.status(200).send(workbook)
     } catch (error) {
       next(error)
     }

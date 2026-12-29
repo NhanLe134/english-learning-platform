@@ -216,18 +216,17 @@ export const QuanLyNguoiDungPage: React.FC = () => {
     }
   }
 
-  // Handle export CSV
-  const handleExportCsv = async () => {
+  // Export all users (not just the filtered page) as Excel
+  const handleExportExcel = async () => {
     try {
       setExporting(true)
-      await userApi.exportCsv(
-        filters,
+      await userApi.exportExcel(
         accessToken,
         async () => (await refreshSession()).accessToken
       )
-      showToast('success', 'Đã tải xuống file CSV danh sách người dùng từ Supabase thành công!')
+      showToast('success', 'Đã tải xuống file Excel danh sách tất cả người dùng!')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể xuất file CSV'
+      const msg = err instanceof Error ? err.message : 'Không thể xuất file Excel'
       showToast('error', msg)
     } finally {
       setExporting(false)
@@ -279,9 +278,15 @@ export const QuanLyNguoiDungPage: React.FC = () => {
                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                 Tải lại
               </button>
-              <button type="button" onClick={() => void handleExportCsv()} disabled={exporting} className={btnSecondary}>
+              <button
+                type="button"
+                onClick={() => void handleExportExcel()}
+                disabled={exporting}
+                className={btnSecondary}
+                title="Xuất tất cả người dùng ra file Excel (.xlsx)"
+              >
                 <Download size={14} />
-                {exporting ? 'Đang xuất…' : 'Xuất CSV'}
+                {exporting ? 'Đang xuất…' : 'Xuất Excel'}
               </button>
               <button type="button" onClick={() => setIsCreateModalOpen(true)} className={btnPrimary}>
                 <Plus size={14} />
