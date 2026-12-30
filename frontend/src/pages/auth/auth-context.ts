@@ -6,12 +6,21 @@ export function getRoleHomePath(role: AuthUser['role'] | null | undefined): stri
     case 'ADMIN':
       return '/admin/dashboard'
     case 'TEACHER':
-      return '/teacher/dashboard'
+      return '/teacher/courses'
     case 'STUDENT':
       return '/my-courses'
     default:
       return '/'
   }
+}
+
+/**
+ * Trang đầu tiên của giảng viên sau khi đăng nhập:
+ * - Tài khoản mới do admin tạo (status "pending") phải đổi mật khẩu trước → /teacher/dashboard
+ * - Tài khoản đã kích hoạt → /teacher/courses
+ */
+export function getTeacherLandingPath(status: AuthUser['status'] | null | undefined): string {
+  return status === 'pending' ? '/teacher/dashboard' : '/teacher/courses'
 }
 
 export interface AuthContextValue {

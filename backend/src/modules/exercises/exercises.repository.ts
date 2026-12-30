@@ -71,12 +71,17 @@ export class ExercisesRepository {
         typeof obj.reading_passage === 'string' && obj.reading_passage.trim()
           ? obj.reading_passage.trim()
           : undefined
+      const position =
+        typeof obj.position === 'number' && Number.isInteger(obj.position) && obj.position >= 0
+          ? obj.position
+          : undefined
       sections.push({
         id,
         kind,
         ...(title ? { title } : {}),
         ...(audioUrl ? { audio_url: audioUrl } : {}),
         ...(readingPassage ? { reading_passage: readingPassage } : {}),
+        ...(position !== undefined ? { position } : {}),
       })
     }
     return sections

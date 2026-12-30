@@ -219,11 +219,11 @@ export function WorkshopFormModal({ api, workshop, onClose, onSaved }: WorkshopF
           </fieldset>
 
           <fieldset className="rounded-lg border border-slate-200 p-4">
-            <legend className="px-1 text-xs font-bold text-ink-900">Phòng Zoom</legend>
+            <legend className="px-1 text-xs font-bold text-ink-900">Phòng học trực tuyến</legend>
             <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
               <div>
-                <label className={labelClass} htmlFor="wf-zoom">Link Zoom</label>
-                <input id="wf-zoom" type="url" placeholder="https://zoom.us/j/..." value={zoomUrl} onChange={(e) => setZoomUrl(e.target.value)} className={inputClass} />
+                <label className={labelClass} htmlFor="wf-zoom">Link tham gia workshop</label>
+                <input id="wf-zoom" type="url" placeholder="https://meet.google.com/... hoặc https://zoom.us/j/..." value={zoomUrl} onChange={(e) => setZoomUrl(e.target.value)} className={inputClass} />
               </div>
               <div>
                 <label className={labelClass} htmlFor="wf-passcode">Mật khẩu (nếu có)</label>
@@ -236,7 +236,7 @@ export function WorkshopFormModal({ api, workshop, onClose, onSaved }: WorkshopF
             </p>
             {hasAttendees && zoomChanged && (
               <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs font-semibold text-amber-800">
-                Đã có {workshop?.confirmedCount} người đăng ký — khi lưu, hệ thống sẽ gửi email link Zoom mới cho họ.
+                Đã có {workshop?.confirmedCount} người đăng ký — khi lưu, hệ thống sẽ gửi email link tham gia mới cho họ.
               </p>
             )}
           </fieldset>

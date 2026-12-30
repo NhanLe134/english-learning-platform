@@ -12,6 +12,7 @@ import { useAuth } from '../../auth/auth-context'
 import { QuestionAudioPlayer } from './QuestionAudioPlayer'
 import { exerciseApi } from '../services/exerciseApi'
 import { isGoogleDriveLink } from './MultipleChoiceMediaEditor'
+import { orderSectionsAndQuestions } from '../sectionOrder'
 import type {
   CourseExerciseDetail,
   ExerciseQuestion,
@@ -145,12 +146,21 @@ export function ExercisePreviewQuizModal({
           : []),
       ]
 
-  // Chung một dãy "Câu n": phần Listening/Reading chiếm số của mình,
-  // câu trong phần đánh n.1, n.2..., câu tự do đánh tiếp số sau.
+  // Chung một dãy "Câu n" theo thứ tự đã tạo: phần Listening/Reading nằm xen giữa các câu
+  // tự do theo `position`; câu trong phần đánh n.1, n.2...
   const blocks: PreviewBlock[] = []
   {
     let ordinal = 0
-    for (const section of sections) {
+    const freeQuestions = exercise.questions.filter(
+      (item) => !('section_id' in item && item.section_id)
+    )
+    for (const item of orderSectionsAndQuestions(sections, freeQuestions)) {
+      if (item.kind === 'question') {
+        ordinal += 1
+        blocks.push({ kind: 'question', key: item.question.id, ordinal, position: null, question: item.question })
+        continue
+      }
+      const section = item.section
       const hasContent =
         section.kind === 'listening'
           ? Boolean(section.audio_url)
@@ -166,10 +176,6 @@ export function ExercisePreviewQuizModal({
         position += 1
         blocks.push({ kind: 'question', key: q.id, ordinal, position, question: q })
       }
-    }
-    for (const q of exercise.questions.filter((item) => !('section_id' in item && item.section_id))) {
-      ordinal += 1
-      blocks.push({ kind: 'question', key: q.id, ordinal, position: null, question: q })
     }
   }
 
@@ -513,13 +519,6 @@ export function ExercisePreviewQuizModal({
                   }`}
                 >
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`flex size-6 items-center justify-center rounded-md text-xs font-bold ${
-                        isListening ? 'bg-sky-600 text-white' : 'bg-emerald-600 text-white'
-                      }`}
-                    >
-                      {isListening ? '🎧' : '📖'}
-                    </span>
                     <span className="text-xs font-extrabold text-ink-900">
                       Câu {block.ordinal}/{isListening ? 'Listening' : 'Reading'}
                     </span>

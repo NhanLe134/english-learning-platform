@@ -113,6 +113,7 @@ describe('GradingService', () => {
         assert.deepEqual(ids, ['att-new'])
         return new Map([['att-new', [makeSubmission({ status: 'graded' })]]])
       },
+      listAssignedCourseIds: async () => new Set([COURSE_ID]),
     } as unknown as GradingRepository
 
     const service = new GradingService(fakeRepo, async () => false)
@@ -155,6 +156,16 @@ describe('GradingService', () => {
         savedStatus = status
         return { attemptStatus: status === 'graded' ? 'graded' : 'submitted' }
       },
+      findExerciseMeta: async () => ({
+        id: EXERCISE_ID,
+        course_id: COURSE_ID,
+        title: 'Writing Task 1',
+        max_score: 10,
+        time_limit_minutes: 30,
+        due_date: null,
+        course_slug: 'ngu-phap-tieng-anh',
+      }),
+      listAssignedCourseIds: async () => new Set([COURSE_ID]),
     } as unknown as GradingRepository
 
     const service = new GradingService(
@@ -186,5 +197,51 @@ describe('GradingService', () => {
     assert.equal(result.status, 'revision_requested')
     assert.equal(result.email_sent, true)
     assert.equal(emailedTo, 's1@test.com')
+  })
+
+  it('blocks a teacher from courses they are not assigned to', async () => {
+    let saved = false
+    const fakeRepo = {
+      findExerciseMeta: async () => ({
+        id: EXERCISE_ID,
+        course_id: COURSE_ID,
+        title: 'Writing Task 1',
+        max_score: 10,
+        time_limit_minutes: 30,
+        due_date: null,
+        course_slug: 'ngu-phap-tieng-anh',
+      }),
+      findSubmissionWithStudent: async () => ({
+        id: SUB_1,
+        attempt_id: 'att-1',
+        student_id: STUDENT_1,
+        student_email: 's1@test.com',
+        student_name: 'Student One',
+        exercise_id: EXERCISE_ID,
+        exercise_title: 'Writing Task 1',
+        course_slug: 'ngu-phap-tieng-anh',
+      }),
+      saveReview: async () => {
+        saved = true
+        return { attemptStatus: 'graded' }
+      },
+      listExercisesWithCourse: async () => [
+        { id: EXERCISE_ID, title: 'Writing Task 1', course_id: COURSE_ID, due_date: null, course_title: 'Ngữ pháp' },
+      ],
+      listAssignedCourseIds: async () => new Set<string>(),
+    } as unknown as GradingRepository
+
+    const service = new GradingService(fakeRepo, async () => false, async () => true)
+    const teacher = { id: TEACHER_ID, role: 'TEACHER' as const }
+    const isForbidden = (err: unknown) => err instanceof GradingRequestError && err.status === 403
+
+    await assert.rejects(() => service.getExerciseOverview(COURSE_ID, EXERCISE_ID, teacher), isForbidden)
+    await assert.rejects(
+      () => service.reviewSubmission(SUB_1, teacher, { score: 8, feedback: '', action: 'grade' }),
+      isForbidden
+    )
+    await assert.rejects(() => service.remindStudents(EXERCISE_ID, teacher, [STUDENT_1]), isForbidden)
+    assert.deepEqual(await service.getGradingQueue(teacher), [])
+    assert.equal(saved, false)
   })
 })

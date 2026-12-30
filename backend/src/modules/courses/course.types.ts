@@ -85,6 +85,8 @@ export interface CourseListFilters {
   sort: 'newest' | 'price_asc' | 'price_desc'
   page: number
   limit: number
+  /** Chỉ lấy các khóa có id trong danh sách (dùng cho trang giảng viên) */
+  courseIds?: string[]
 }
 
 export interface ManagedCoursePage {

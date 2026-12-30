@@ -13,7 +13,7 @@ export class WorkshopRequestError extends Error {
 const RPC_ERRORS: Record<string, { message: string; status: number }> = {
   WORKSHOP_NOT_FOUND: { message: 'Không tìm thấy workshop.', status: 404 },
   WORKSHOP_REGISTRATION_CLOSED: { message: 'Workshop này hiện không nhận đăng ký.', status: 409 },
-  WORKSHOP_ALREADY_REGISTERED: { message: 'Email này đã đăng ký workshop. Vui lòng kiểm tra hộp thư để lấy link Zoom.', status: 409 },
+  WORKSHOP_ALREADY_REGISTERED: { message: 'Email này đã đăng ký workshop. Vui lòng kiểm tra hộp thư để lấy link tham gia workshop.', status: 409 },
   WORKSHOP_FULL: { message: 'Workshop đã hết chỗ.', status: 409 },
   WORKSHOP_EMAIL_REQUIRED: { message: 'Vui lòng nhập email.', status: 400 },
   WORKSHOP_NAME_REQUIRED: { message: 'Vui lòng nhập họ tên.', status: 400 },

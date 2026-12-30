@@ -28,6 +28,7 @@ import { lessonApi } from '../them_bai_giang/services/lessonApi'
 import { exerciseApi } from '../quan_ly_bai_tap/services/exerciseApi'
 import { QuestionAudioPlayer } from '../quan_ly_bai_tap/components/QuestionAudioPlayer'
 import { isGoogleDriveLink } from '../quan_ly_bai_tap/components/MultipleChoiceMediaEditor'
+import { sectionPosition } from '../quan_ly_bai_tap/sectionOrder'
 import { SpeakingQuestionBody } from './components/Sprint4QuestionBodies'
 import {
   buildApiSubmissionAnswers,
@@ -1130,11 +1131,11 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
       section?: ExerciseSection
     }> = []
     let ordinal = 0
-    for (const sec of activeExercise?.sections ?? []) {
+    const pushSection = (sec: ExerciseSection) => {
       const items = questions.filter((q) => 'sectionId' in q && q.sectionId === sec.id)
       const hasContent =
         sec.kind === 'listening' ? Boolean(sec.audio_url) : Boolean(sec.reading_passage)
-      if (items.length === 0 && !hasContent) continue
+      if (items.length === 0 && !hasContent) return
       ordinal += 1
       groups.push({
         key: sec.id,
@@ -1144,6 +1145,25 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         section: sec,
       })
     }
+
+    // Câu tự do được gom theo dạng, nên mỗi phần Listening/Reading đứng ngay sau nhóm
+    // chứa câu tự do nằm trước nó (position = số câu tự do đứng trước phần).
+    const freeQuestions = questions.filter((q) => !('sectionId' in q && q.sectionId))
+    const sectionsAfterGroup = new Map<string, ExerciseSection[]>()
+    const leadingSections: ExerciseSection[] = []
+    for (const sec of activeExercise?.sections ?? []) {
+      const slot = Math.min(sectionPosition(sec), freeQuestions.length)
+      const anchorType = slot > 0 ? freeQuestions[slot - 1]?.type : undefined
+      if (!anchorType) {
+        leadingSections.push(sec)
+        continue
+      }
+      const list = sectionsAfterGroup.get(anchorType) ?? []
+      list.push(sec)
+      sectionsAfterGroup.set(anchorType, list)
+    }
+
+    for (const sec of leadingSections) pushSection(sec)
     for (const g of groupedQuestionSections) {
       ordinal += 1
       groups.push({
@@ -1152,6 +1172,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         itemNumberPrefix: null,
         items: g.items,
       })
+      for (const sec of sectionsAfterGroup.get(g.type) ?? []) pushSection(sec)
     }
     return groups
   }, [activeExercise?.sections, questions, groupedQuestionSections])
@@ -1924,6 +1945,8 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                                           }
                                           placeholder={part.placeholder ?? ''}
                                           aria-label={`Ô điền từ ${blankId}`}
+                                          // Dãn theo độ dài đáp án (giới hạn bởi min/max-width trong CSS)
+                                          style={{ width: `${Math.max(val.length, (part.placeholder ?? '').length, 4) + 1}ch` }}
                                           className={`ex-fill-input ${val.trim() ? 'has-value' : ''}`}
                                         />
                                       )

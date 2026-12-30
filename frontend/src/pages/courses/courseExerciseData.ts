@@ -6,6 +6,7 @@ import type {
   ExerciseSubmissionAnswer,
   SubmitExerciseResult,
 } from '../quan_ly_bai_tap/types'
+import { blankPattern } from '../quan_ly_bai_tap/fillBlank'
 
 export type CourseExerciseQuestionType =
   | 'multiple_choice'
@@ -185,7 +186,7 @@ function parseFillBlankParts(content: string, blankCount: number): {
   parts: FillBlankPart[]
   blankIds: string[]
 } {
-  const placeholderRegex = /_{2,}|\[\s*blank\s*\]|\{\{\s*\d*\s*\}\}/gi
+  const placeholderRegex = blankPattern()
   const segments = content.split(placeholderRegex)
   const detectedBlanks = segments.length - 1
 

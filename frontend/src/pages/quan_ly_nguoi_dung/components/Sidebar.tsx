@@ -1,6 +1,7 @@
 import React, { useContext } from 'react'
-import { Users, BookOpen, GraduationCap, BarChart3, Layers, CreditCard, CalendarDays, Presentation } from 'lucide-react'
+import { Users, BookOpen, BarChart3, Layers, CreditCard, CalendarDays, Presentation } from 'lucide-react'
 import { AuthContext, getRoleHomePath } from '../../auth/auth-context'
+import { isTeacherManagementArea } from '../managementArea'
 
 interface SidebarProps {
   activeTab?: string
@@ -13,12 +14,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const auth = useContext(AuthContext)
   const homeHref = getRoleHomePath(auth?.user?.role)
-  const menuItems: {
+  const isTeacher = auth?.user?.role === 'TEACHER' || isTeacherManagementArea()
+  type MenuItem = {
     id: string
     label: string
     icon: typeof Users
     href?: string
-  }[] = [
+  }
+  // Giảng viên chỉ có 2 chức năng, giới hạn trong các khóa được phân công
+  const teacherMenuItems: MenuItem[] = [
+    {
+      id: 'khoa_hoc_bai_tap',
+      label: 'Quản lý khoá học',
+      icon: BookOpen,
+      href: '/teacher/courses',
+    },
+    {
+      id: 'bao_cao_thong_ke',
+      label: 'Chấm bài & Thống kê',
+      icon: BarChart3,
+      href: '/teacher/grading',
+    },
+  ]
+  const adminMenuItems: MenuItem[] = [
     {
       id: 'quan_ly_nguoi_dung',
       label: 'Quản lý người dùng',
@@ -36,12 +54,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Daily Word & Lịch',
       icon: CalendarDays,
       href: '/admin/daily-word',
-    },
-    {
-      id: 'lop_hoc_giang_day',
-      label: 'Lớp học & Giảng dạy',
-      icon: GraduationCap,
-      // Chưa có trang — chưa gắn href
     },
     {
       id: 'bao_cao_thong_ke',
@@ -68,6 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       href: '/admin/payments',
     },
   ]
+  const menuItems = isTeacher ? teacherMenuItems : adminMenuItems
 
   return (
     <aside className="engmaster-sidebar">
@@ -81,7 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Navigation section */}
       <div className="sidebar-nav-section">
-        <div className="nav-section-title">HỆ THỐNG QUẢN TRỊ</div>
+        <div className="nav-section-title">{isTeacher ? 'KHU VỰC GIẢNG VIÊN' : 'HỆ THỐNG QUẢN TRỊ'}</div>
         <nav className="nav-items-list">
           {menuItems.map((item) => {
             const Icon = item.icon
@@ -94,7 +107,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
-                  if (item.href) window.location.assign(item.href)
+                  // Mục có đường dẫn riêng: chỉ điều hướng theo đường dẫn đó (không để trang
+                  // tự chuyển thêm sang /admin/..., vốn sai với khu vực giảng viên)
+                  if (item.href) {
+                    window.location.assign(item.href)
+                    return
+                  }
                   onTabChange?.(item.id)
                 }}
               >

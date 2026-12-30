@@ -200,40 +200,8 @@
   gap: 16px;
 }
 
-.header-notification-btn {
-  position: relative;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  color: #64748B;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px;
-  border-radius: 6px;
-  transition: background 0.15s;
-}
-
-.header-notification-btn:hover {
-  background: #F1F5F9;
-  color: #0F172A;
-}
-
-.notification-dot {
-  position: absolute;
-  top: 4px;
-  right: 5px;
-  width: 7px;
-  height: 7px;
-  background: var(--color-primary);
-  border-radius: 50%;
-  border: 1.5px solid #FFFFFF;
-}
-
 .header-profile-menu {
   position: relative;
-  padding-left: 14px;
-  border-left: 1px solid var(--color-border);
 }
 
 .admin-profile-trigger {
@@ -1714,9 +1682,6 @@
   .breadcrumb-parent,
   .breadcrumb-arrow {
     display: none;
-  }
-  .header-notification-btn {
-    padding: 4px;
   }
   .admin-profile-trigger .admin-info {
     display: none;

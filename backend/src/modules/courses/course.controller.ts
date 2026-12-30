@@ -71,6 +71,24 @@ export class CourseController {
     }
   }
 
+  async listTeacherCourses(request: Request, response: Response, next: NextFunction): Promise<void> {
+    try {
+      const teacher = response.locals.authUser as { id: string }
+      const result = await courseService.listTeacherCourses(
+        request.query as Record<string, unknown>,
+        teacher.id
+      )
+      response.status(200).json({ success: true, data: result.items, pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      } })
+    } catch (error) {
+      this.handleError(error, response, next)
+    }
+  }
+
   async listManagedCourses(
     request: Request,
     response: Response,

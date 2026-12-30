@@ -30,6 +30,7 @@ const MAX_TIME_LIMIT_MINUTES = 600
 const MAX_WORD_LIMIT = 2000
 const READING_PASSAGE_MAX_LENGTH = 20000
 const MAX_SECTIONS = 20
+const MAX_SECTION_POSITION = 1000
 const MAX_HIGHLIGHT_RANGES = 300
 const DEFAULT_EXERCISE_MAX_SCORE = 10
 const AUDIO_STREAM_TOKEN_TTL_SECONDS = 15 * 60
@@ -771,12 +772,25 @@ export class ExercisesService {
             400
           )
         }
+        let position: number | undefined
+        if (obj.position !== undefined && obj.position !== null) {
+          if (
+            typeof obj.position !== 'number' ||
+            !Number.isInteger(obj.position) ||
+            obj.position < 0 ||
+            obj.position > MAX_SECTION_POSITION
+          ) {
+            throw new ExerciseRequestError(`Phần ${secIdx + 1}: vị trí của phần không hợp lệ.`, 400)
+          }
+          position = obj.position
+        }
         return {
           id,
           kind,
           ...(title ? { title } : {}),
           ...(audioUrl ? { audio_url: audioUrl } : {}),
           ...(passage ? { reading_passage: passage } : {}),
+          ...(position !== undefined ? { position } : {}),
         }
       })
     }

@@ -8,6 +8,7 @@ import { SectionCard } from './components/SectionCard'
 import { QuizBuilderSection, type BuilderQuestion } from './components/QuizBuilderSection'
 import { lessonApi } from './services/lessonApi'
 import { useAuth } from '../auth/auth-context'
+import { managementPath } from '../quan_ly_nguoi_dung/managementArea'
 
 /**
  * Trang "Thêm bài giảng & Bài tập tương tác".
@@ -22,7 +23,7 @@ export default function ThemBaiGiangPage() {
 
   const navigateAdmin = (tab: string) => {
     if (tab === 'quan_ly_nguoi_dung') window.location.assign('/admin/users')
-    if (tab === 'khoa_hoc_bai_tap') window.location.assign('/admin/courses')
+    if (tab === 'khoa_hoc_bai_tap') window.location.assign(managementPath('/admin/courses'))
     if (tab === 'thanh_toan') window.location.assign('/admin/payments')
   }
 
@@ -140,7 +141,7 @@ export default function ThemBaiGiangPage() {
           ? `Đã xuất bản bài giảng${quizNote}.`
           : `Đã lưu bài giảng vào bản nháp${quizNote}.`
       )
-      window.location.assign(`/admin/lessons?courseId=${courseId}`)
+      window.location.assign(managementPath(`/admin/lessons?courseId=${courseId}`))
     } catch (error) {
       setSaving(false)
       setFormError(error instanceof Error ? error.message : 'Không thể lưu bài giảng.')
@@ -153,8 +154,8 @@ export default function ThemBaiGiangPage() {
       <div className="user-management-main-wrapper">
         <TopHeader
           breadcrumb={[
-            { label: 'Quản lý khóa học', href: '/admin/courses' },
-            ...(courseId ? [{ label: 'Quản lý bài giảng', href: `/admin/lessons?courseId=${courseId}` }] : []),
+            { label: 'Quản lý khóa học', href: managementPath('/admin/courses') },
+            ...(courseId ? [{ label: 'Quản lý bài giảng', href: managementPath(`/admin/lessons?courseId=${courseId}`) }] : []),
             { label: 'Thêm bài giảng & Bài tập' },
           ]}
         />
@@ -239,7 +240,7 @@ export default function ThemBaiGiangPage() {
                 <p className="text-xs leading-relaxed text-ink-500">
                   Không xác định được khóa học (thiếu courseId trên địa chỉ trang). Hãy quay lại
                   {' '}
-                  <a href="/admin/courses" className="font-semibold text-brand-700 underline">Quản lý khóa học</a>
+                  <a href={managementPath('/admin/courses')} className="font-semibold text-brand-700 underline">Quản lý khóa học</a>
                   {' '}và bấm "Quản lý bài giảng" của khóa cần thêm bài.
                 </p>
               </SectionCard>

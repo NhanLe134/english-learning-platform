@@ -30,7 +30,7 @@ function registrationHint(registration: MyWorkshopRegistration): string | null {
   switch (registration.status) {
     case 'confirmed':
     case 'attended':
-      return 'Link Zoom đã được gửi qua email của bạn.'
+      return 'Link tham gia workshop đã được gửi qua email của bạn.'
     case 'pending_payment':
       return 'Đang giữ chỗ — hoàn tất chuyển khoản trước khi hết hạn.'
     case 'refund_pending':
@@ -160,7 +160,7 @@ export function StudentWorkshopPage() {
               {workshops.map((workshop) => {
                 const registration = registeredByWorkshop.get(workshop.id)
                 const label = registration && registration.status !== 'pending_payment'
-                  ? 'Bạn đã đăng ký — kiểm tra email để lấy link Zoom'
+                  ? 'Bạn đã đăng ký — kiểm tra email để lấy link tham gia'
                   : null
                 return (
                   <WorkshopCard

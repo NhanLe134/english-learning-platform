@@ -35,6 +35,25 @@ const REFUND_REASON_TEXT: Record<WorkshopRefundReason, string> = {
   duplicate_payment: 'Hệ thống ghi nhận bạn đã chuyển khoản nhiều hơn một lần cho cùng một đăng ký.',
 }
 
+/** Thông tin liên hệ ban tổ chức (dùng cho hướng dẫn hoàn tiền thủ công) */
+export const WORKSHOP_ADMIN_CONTACT = {
+  hotline: '0397 714 129',
+  email: 'trangnn.ulis@gmail.com',
+} as const
+
+/** Khối hướng dẫn liên hệ ban tổ chức + gửi minh chứng thanh toán để được hoàn tiền */
+function refundContactBlock(intro: string): string {
+  const { hotline, email } = WORKSHOP_ADMIN_CONTACT
+  const tel = hotline.replace(/\s+/g, '')
+  return `<div style="margin:20px 0;padding:16px 18px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa">
+    <p style="margin:0 0 8px;font-weight:bold;color:#9a3412">Hướng dẫn hoàn tiền</p>
+    <p style="margin:0 0 8px">${intro}</p>
+    <p style="margin:0 0 8px">Vui lòng liên hệ ban tổ chức và <strong>gửi kèm minh chứng thanh toán</strong> (ảnh chụp/biên lai chuyển khoản). Sau khi đối chiếu, chúng tôi sẽ thực hiện hoàn tiền và báo lại cho bạn.</p>
+    <p style="margin:0">Hotline: <a href="tel:${escapeHtml(tel)}" style="color:#c8102e;font-weight:bold;text-decoration:none">${escapeHtml(hotline)}</a><br>
+    Email: <a href="mailto:${escapeHtml(email)}" style="color:#c8102e;font-weight:bold;text-decoration:none">${escapeHtml(email)}</a></p>
+  </div>`
+}
+
 function layout(title: string, body: string): string {
   return renderEmailShell({
     subtitle: 'Đưa tiếng nói của người Việt ra thế giới',
@@ -57,20 +76,21 @@ function workshopSummary(job: WorkshopEmailJob): string {
 function zoomBlock(job: WorkshopEmailJob): string {
   const { workshop } = job
   if (!workshop.zoomUrl) {
-    return `<p>Link Zoom sẽ được gửi tới bạn qua email ngay khi ban tổ chức cập nhật.</p>`
+    return `<p>Link tham gia workshop sẽ được gửi tới bạn qua email ngay khi ban tổ chức cập nhật.</p>`
   }
   const safeUrl = escapeHtml(workshop.zoomUrl)
   return `<p style="margin:24px 0;text-align:center">
-      <a href="${safeUrl}" style="display:inline-block;background:#bc0002;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold">Vào phòng Zoom</a>
+      <a href="${safeUrl}" style="display:inline-block;background:#bc0002;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold">Tham gia workshop</a>
     </p>
-    <p style="word-break:break-all">Link Zoom: <a href="${safeUrl}">${safeUrl}</a></p>
+    <p style="word-break:break-all">Link tham gia: <a href="${safeUrl}">${safeUrl}</a></p>
     ${workshop.zoomPasscode ? `<p>Mật khẩu phòng: <strong>${escapeHtml(workshop.zoomPasscode)}</strong></p>` : ''}
     <p style="color:#777;font-size:13px">Vui lòng không chia sẻ link này cho người khác.</p>`
 }
 
 export function renderWorkshopEmail(
   job: WorkshopEmailJob,
-  links: { refundFormUrl: string | null }
+  // Giữ tham số để tương thích chữ ký cũ; email hoàn tiền không còn dẫn tới form nhập tài khoản
+  _links: { refundFormUrl: string | null }
 ): { subject: string; html: string } {
   const name = escapeHtml(job.registration.fullName || 'bạn')
   const title = job.workshop.title
@@ -90,11 +110,12 @@ export function renderWorkshopEmail(
         subject: `Cập nhật thông tin workshop: ${title}`,
         html: layout('Thông tin workshop đã được cập nhật', `
           <p>Xin chào ${name},</p>
-          <p>Ban tổ chức vừa cập nhật link Zoom hoặc lịch của workshop bạn đã đăng ký. Vui lòng dùng thông tin mới dưới đây; link cũ (nếu có) có thể không còn hiệu lực.</p>
+          <p>Ban tổ chức vừa cập nhật link tham gia hoặc lịch của workshop bạn đã đăng ký. Vui lòng dùng thông tin mới dưới đây; link cũ (nếu có) có thể không còn hiệu lực.</p>
           ${workshopSummary(job)}
           ${zoomBlock(job)}`),
       }
-    case 'workshop_cancelled':
+    case 'workshop_cancelled': {
+      const paid = job.registration.paidAt !== null && job.registration.amount > 0
       return {
         subject: `Workshop đã bị hủy: ${title}`,
         html: layout('Workshop đã bị hủy', `
@@ -102,24 +123,27 @@ export function renderWorkshopEmail(
           <p>Rất tiếc, workshop bạn đăng ký đã bị hủy.</p>
           ${workshopSummary(job)}
           ${job.workshop.cancellationReason ? `<p>Lý do: ${escapeHtml(job.workshop.cancellationReason)}</p>` : ''}
+          ${refundContactBlock(
+            paid
+              ? `Bạn đã thanh toán <strong>${escapeHtml(formatVnd(job.registration.amount))}</strong> cho workshop này.`
+              : 'Nếu bạn đã thanh toán cho workshop này:'
+          )}
           <p>Chúng tôi xin lỗi vì sự bất tiện này.</p>`),
       }
+    }
     case 'refund_info_request': {
       const refund = job.refund
       const reason = refund ? REFUND_REASON_TEXT[refund.reason] : ''
       return {
         subject: `Hoàn tiền workshop: ${title}`,
-        html: layout('Cung cấp thông tin để nhận hoàn tiền', `
+        html: layout('Hướng dẫn nhận hoàn tiền', `
           <p>Xin chào ${name},</p>
           <p>${escapeHtml(reason)}</p>
           ${job.workshop.status === 'cancelled' && job.workshop.cancellationReason ? `<p>Lý do hủy: ${escapeHtml(job.workshop.cancellationReason)}</p>` : ''}
           ${workshopSummary(job)}
-          <p>Số tiền sẽ được hoàn: <strong>${escapeHtml(formatVnd(refund?.amount ?? job.registration.amount))}</strong></p>
-          <p>Vui lòng bấm nút bên dưới và nhập tài khoản ngân hàng để chúng tôi chuyển khoản hoàn tiền cho bạn.</p>
-          ${links.refundFormUrl ? `<p style="margin:24px 0;text-align:center">
-            <a href="${escapeHtml(links.refundFormUrl)}" style="display:inline-block;background:#bc0002;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold">Nhập thông tin nhận hoàn tiền</a>
-          </p>` : ''}
-          <p style="color:#777;font-size:13px">Link này dành riêng cho bạn, vui lòng không chia sẻ.</p>`),
+          ${refundContactBlock(
+            `Chúng tôi đã nhận được khoản thanh toán <strong>${escapeHtml(formatVnd(refund?.amount ?? job.registration.amount))}</strong> của bạn.`
+          )}`),
       }
     }
     case 'refund_completed': {

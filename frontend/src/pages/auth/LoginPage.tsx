@@ -10,7 +10,7 @@ import {
 import { GoogleAuthButton, LoginVisual } from './AuthShared'
 import { SiteHeader } from '../../components/layout/SiteHeader'
 import { SiteFooter } from '../../components/layout/SiteFooter'
-import { useAuth } from './auth-context'
+import { getTeacherLandingPath, useAuth } from './auth-context'
 import { authApi, getErrorMessage } from './auth-api'
 import { initiateGoogleSignIn } from './google-auth'
 import { sepayApi } from '../checkout/sepayApi'
@@ -29,7 +29,9 @@ export function LoginPage() {
       : ''
   )
   const [successMessage, setSuccessMessage] = useState(() =>
-    new URLSearchParams(window.location.search).get('passwordReset') === 'sent'
+    new URLSearchParams(window.location.search).get('passwordChanged') === '1'
+      ? 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.'
+      : new URLSearchParams(window.location.search).get('passwordReset') === 'sent'
       ? (window.location.pathname.startsWith('/teacher')
         ? 'Nếu tài khoản đang hoạt động, liên kết đặt lại mật khẩu đã được gửi đến email.'
         : 'Nếu tài khoản đã được đăng ký, hướng dẫn khôi phục đã được gửi đến email.')
@@ -100,7 +102,7 @@ export function LoginPage() {
       return
     }
     if (session.user.role === 'TEACHER') {
-      window.location.assign('/teacher/dashboard')
+      window.location.assign(getTeacherLandingPath(session.user.status))
       return
     }
     // Payment flow handling

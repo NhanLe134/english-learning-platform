@@ -1,5 +1,5 @@
 import React, { Fragment, useEffect, useRef, useState } from 'react'
-import { Bell, ChevronDown, ChevronRight, LogOut } from 'lucide-react'
+import { ChevronDown, KeyRound, ChevronRight, LogOut } from 'lucide-react'
 import { useAuth } from '../../auth/auth-context'
 
 export interface BreadcrumbItem {
@@ -97,19 +97,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         )}
       </div>
 
-      {/* Header right: Notifications & Admin Profile */}
+      {/* Header right: Admin Profile */}
       <div className="header-actions">
-        {/* Notification Bell */}
-        <button
-          type="button"
-          className="header-notification-btn"
-          title="Thông báo"
-          aria-label="Thông báo"
-        >
-          <Bell size={18} />
-          <span className="notification-dot" />
-        </button>
-
         <div className="header-profile-menu" ref={profileRef}>
           <button
             type="button"
@@ -146,6 +135,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 <span className="profile-menu-email">{email || 'Chưa có email'}</span>
                 <span className="profile-menu-role">{user?.role ?? 'ADMIN'}</span>
               </div>
+              {user?.role === 'TEACHER' && (
+                <a
+                  href="/teacher/dashboard"
+                  className="profile-menu-logout"
+                  role="menuitem"
+                  style={{ color: 'inherit', textDecoration: 'none' }}
+                >
+                  <KeyRound size={16} />
+                  <span>Tài khoản & mật khẩu</span>
+                </a>
+              )}
               <button
                 type="button"
                 className="profile-menu-logout"

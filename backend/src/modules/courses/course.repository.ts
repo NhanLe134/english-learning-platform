@@ -291,11 +291,37 @@ export class CourseRepository {
     }))
   }
 
+  /** Mã các khóa giảng viên phụ trách: giáo viên chính (courses.teacher_id) hoặc được phân công (course_teachers) */
+  async findAssignedCourseIds(teacherId: string): Promise<string[]> {
+    const client = this.clientFactory()
+    const [primary, assigned] = await Promise.all([
+      client.from('courses').select('id').eq('teacher_id', teacherId),
+      client.from('course_teachers').select('course_id').eq('teacher_id', teacherId),
+    ])
+    if (primary.error) {
+      throw new Error(`Unable to load assigned courses: ${primary.error.message}`, { cause: primary.error })
+    }
+    if (assigned.error) {
+      throw new Error(`Unable to load assigned courses: ${assigned.error.message}`, { cause: assigned.error })
+    }
+    return [
+      ...new Set([
+        ...(primary.data ?? []).map((row) => String(row.id)),
+        ...(assigned.data ?? []).map((row) => String(row.course_id)),
+      ]),
+    ]
+  }
+
   async findCourses(filters: CourseListFilters): Promise<ManagedCoursePage> {
     const offset = (filters.page - 1) * filters.limit
+    if (filters.courseIds && filters.courseIds.length === 0) {
+      return { items: [], total: 0, page: filters.page, limit: filters.limit, totalPages: 1 }
+    }
     let query = createSupabaseClient()
       .from('courses')
       .select(MANAGED_COURSE_COLUMNS, { count: 'exact' })
+
+    if (filters.courseIds) query = query.in('id', filters.courseIds)
 
     if (filters.search) query = query.ilike('title', `%${filters.search}%`)
     if (filters.category) query = query.eq('category', filters.category)

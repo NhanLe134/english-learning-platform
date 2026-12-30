@@ -100,7 +100,7 @@ function VerticalCard({ workshop, onRegister, registeredLabel }: CardProps) {
             <span>{formatWorkshopTimeRange(workshop.startTime, workshop.endTime)}</span>
             <span className="text-ink-400">·</span>
             <Video className="size-3.5 shrink-0 text-brand-600" />
-            <span>Zoom</span>
+            <span>Trực tuyến</span>
           </div>
           <div className="flex items-center gap-1.5">
             <UserRound className="size-3.5 shrink-0 text-brand-600" />
@@ -209,7 +209,7 @@ function TicketCard({ workshop, onRegister, registeredLabel }: CardProps) {
           </span>
           <span className="flex shrink-0 items-center gap-1">
             <Video className="size-3.5 text-brand-600" />
-            Zoom
+            Trực tuyến
           </span>
           <span className="flex min-w-0 items-center gap-1" title={workshop.speakerTitle ?? undefined}>
             <UserRound className="size-3.5 shrink-0 text-brand-600" />

@@ -27,6 +27,7 @@ import {
 import type { ExerciseQuestionInput, SaveCourseExerciseInput } from '../types'
 import { uploadAudioFile, validateAudioBeforeUpload } from '../../../services/uploadApi'
 import { FillBlankQuestionForm } from './components/FillBlankQuestionForm'
+import { insertBlankAt, isInsertBlankShortcut, syncBlanksWithContent } from '../fillBlank'
 import { MatchingQuestionForm } from './components/MatchingQuestionForm'
 import { MultipleChoiceQuestionForm } from './components/MultipleChoiceQuestionForm'
 import { SentenceOrderQuestionForm } from './components/SentenceOrderQuestionForm'
@@ -47,6 +48,7 @@ import {
   type ExerciseQuestionDraft,
   type ImplementedQuestionType,
 } from './types'
+import { isTeacherManagementArea, managementPath } from '../../quan_ly_nguoi_dung/managementArea'
 
 interface QuestionTypeCardOption {
   type: AllExerciseQuestionType
@@ -369,7 +371,8 @@ export function TaoBaiTapPage() {
             limit: 100,
           },
           accessToken,
-          async () => (await refreshSession()).accessToken
+          async () => (await refreshSession()).accessToken,
+          isTeacherManagementArea() ? 'teacher' : 'admin'
         )
         const matched = result.courses.find((c) => c.id === courseId || c.slug === courseId)
         if (!cancelled && matched?.title) {
@@ -388,7 +391,7 @@ export function TaoBaiTapPage() {
 
   const navigateAdmin = (tab: string) => {
     if (tab === 'quan_ly_nguoi_dung') window.location.assign('/admin/users')
-    if (tab === 'khoa_hoc_bai_tap') window.location.assign('/admin/courses')
+    if (tab === 'khoa_hoc_bai_tap') window.location.assign(managementPath('/admin/courses'))
     if (tab === 'thanh_toan') window.location.assign('/admin/payments')
     if (tab === 'daily_word') window.location.assign('/admin/daily-word')
   }
@@ -466,7 +469,20 @@ export function TaoBaiTapPage() {
 
   const handleLabelChange = (questionId: string, nextLabel: string) => {
     setQuestions((prev) =>
-      prev.map((item) => (item.id === questionId ? { ...item, label: nextLabel } : item))
+      prev.map((item) => {
+        if (item.id !== questionId) return item
+        // Dạng Điền từ: ô đáp án tự khớp theo các `__` trong câu
+        if (item.type === 'fill_blank') {
+          return {
+            ...item,
+            label: nextLabel,
+            blanks: syncBlanksWithContent(item.label, nextLabel, item.blanks, () => ({
+              acceptedAnswers: [],
+            })),
+          }
+        }
+        return { ...item, label: nextLabel }
+      })
     )
   }
 
@@ -683,8 +699,8 @@ export function TaoBaiTapPage() {
   }
 
   const courseDetailHref = courseId
-    ? `/admin/lessons?courseId=${encodeURIComponent(courseId)}`
-    : '/admin/courses'
+    ? managementPath(`/admin/lessons?courseId=${encodeURIComponent(courseId)}`)
+    : managementPath('/admin/courses')
 
   return (
     <div className="user-management-page-container">
@@ -693,8 +709,8 @@ export function TaoBaiTapPage() {
       <div className="user-management-main-wrapper">
         <TopHeader
           breadcrumb={[
-            { label: 'Hệ thống', href: '/admin/dashboard' },
-            { label: 'Quản lý khóa học', href: '/admin/courses' },
+            { label: 'Hệ thống', href: managementPath('/admin/dashboard') },
+            { label: 'Quản lý khóa học', href: managementPath('/admin/courses') },
             ...(courseName ? [{ label: courseName, href: courseDetailHref }] : []),
             { label: 'Tạo bài tập mới' },
           ]}
@@ -1062,7 +1078,7 @@ export function TaoBaiTapPage() {
                     question.type === 'multiple_choice'
                       ? 'Nhập nội dung câu hỏi trắc nghiệm...'
                       : question.type === 'fill_blank'
-                        ? 'VD: She gave a very ___ explanation of the new rule.'
+                        ? 'VD: She gave a very __ explanation. (gõ __ hoặc Ctrl + Space để tạo ô trống)'
                         : question.type === 'speaking'
                           ? 'Nhập đề bài luyện nói (Speaking)...'
                           : question.type === 'writing'
@@ -1083,6 +1099,18 @@ export function TaoBaiTapPage() {
                             type="text"
                             value={question.label}
                             onChange={(e) => handleLabelChange(question.id, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (question.type !== 'fill_blank' || !isInsertBlankShortcut(e)) return
+                              e.preventDefault()
+                              const input = e.currentTarget
+                              const { value, cursor } = insertBlankAt(
+                                input.value,
+                                input.selectionStart ?? input.value.length,
+                                input.selectionEnd ?? input.value.length
+                              )
+                              handleLabelChange(question.id, value)
+                              requestAnimationFrame(() => input.setSelectionRange(cursor, cursor))
+                            }}
                             aria-label={`Nội dung câu ${index + 1}`}
                             placeholder={placeholder}
                             className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-[#17181C] outline-none transition-colors hover:border-[#E5E7EB] hover:bg-[#F9FAFB] focus:border-[#C8102E] focus:bg-white"

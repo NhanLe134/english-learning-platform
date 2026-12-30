@@ -36,6 +36,25 @@ export class GradingRepository {
     return this.clientFactory()
   }
 
+  /** Mã các khóa học giảng viên phụ trách: giáo viên chính (courses.teacher_id) hoặc được phân công (course_teachers) */
+  async listAssignedCourseIds(teacherId: string): Promise<Set<string>> {
+    const client = this.getClient()
+    const [primary, assigned] = await Promise.all([
+      client.from('courses').select('id').eq('teacher_id', teacherId),
+      client.from('course_teachers').select('course_id').eq('teacher_id', teacherId),
+    ])
+    if (primary.error) {
+      throw new Error(`Không thể tải khóa học được phân công: ${primary.error.message}`, { cause: primary.error })
+    }
+    if (assigned.error) {
+      throw new Error(`Không thể tải khóa học được phân công: ${assigned.error.message}`, { cause: assigned.error })
+    }
+    return new Set([
+      ...(primary.data ?? []).map((row) => String(row.id)),
+      ...(assigned.data ?? []).map((row) => String(row.course_id)),
+    ])
+  }
+
   async findExerciseMeta(exerciseId: string): Promise<ExerciseMetaRow | null> {
     const { data, error } = await this.getClient()
       .from('exercises')

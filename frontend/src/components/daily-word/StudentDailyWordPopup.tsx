@@ -73,10 +73,10 @@ export const StudentDailyWordPopup: React.FC = () => {
   const { user } = useAuth()
   const [isOpen, setIsOpen] = useState(false)
 
-  // Ngày hôm nay theo múi giờ máy học viên, định dạng YYYY-MM-DD
+  // Ngày hôm nay theo giờ Việt Nam (UTC+7), định dạng YYYY-MM-DD — khớp với
+  // cách server tính ngày phát hành, bất kể máy học viên đặt múi giờ nào
   function todayStr(): string {
-    const now = new Date()
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
   }
 
   // Trạng thái "đã xem" lưu theo user: { ngày, wordKey } — wordKey định danh

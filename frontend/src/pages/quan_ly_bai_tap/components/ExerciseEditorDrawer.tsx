@@ -33,6 +33,8 @@ import { MatchingQuestionForm } from '../tao_bai_tap/components/MatchingQuestion
 import { SentenceOrderQuestionForm } from '../tao_bai_tap/components/SentenceOrderQuestionForm'
 import { SpeakingQuestionForm } from '../tao_bai_tap/components/SpeakingQuestionForm'
 import { WritingQuestionForm } from '../tao_bai_tap/components/WritingQuestionForm'
+import { countBlanks, insertBlankAt, isInsertBlankShortcut, syncBlanksWithContent } from '../fillBlank'
+import { orderSectionsAndQuestions, sectionPosition } from '../sectionOrder'
 import { MultipleChoiceMediaEditor } from './MultipleChoiceMediaEditor'
 import {
   createLocalId,
@@ -100,6 +102,8 @@ interface DraftSection {
   audioUrl?: string
   audioName?: string
   readingPassage: string
+  /** Số câu hỏi tự do đứng trước phần này (xem sectionOrder.ts) */
+  position?: number
 }
 
 interface DraftMatchingQuestion {
@@ -414,6 +418,7 @@ export function ExerciseEditorDrawer({
       kind: s.kind,
       ...(s.audio_url ? { audioUrl: s.audio_url } : {}),
       readingPassage: s.reading_passage ?? '',
+      ...(s.position !== undefined ? { position: s.position } : {}),
     }))
     if (fromDetail.length > 0) return fromDetail
     // Bài cũ: 1 audio / 1 bài đọc ở mức bài tập
@@ -454,7 +459,7 @@ export function ExerciseEditorDrawer({
       const textarea = node.querySelector('textarea')
       textarea?.focus({ preventScroll: true })
     }
-  }, [questions])
+  }, [questions, sections])
 
   useEffect(() => {
     if (!addMenuOpen) return
@@ -489,12 +494,15 @@ export function ExerciseEditorDrawer({
   }
 
   const addSection = (kind: 'listening' | 'reading') => {
+    // Phần mới nằm cuối bài: sau mọi câu hỏi tự do hiện có (và sau các phần đã thêm trước).
     const next: DraftSection = {
       id: createLocalId(`sec-${kind}`),
       kind,
       readingPassage: '',
+      position: questions.filter((q) => !q.sectionId).length,
     }
     setSections((prev) => [...prev, next])
+    pendingScrollIdRef.current = next.id
     setAddMenuOpen(false)
   }
 
@@ -505,10 +513,29 @@ export function ExerciseEditorDrawer({
   }
 
   const removeSection = (sectionId: string) => {
-    setSections((prev) => prev.filter((s) => s.id !== sectionId))
-    // Câu hỏi thuộc phần bị xóa trở thành câu hỏi tự do (không mất nội dung)
-    setQuestions((prev) =>
-      prev.map((q) => (q.sectionId === sectionId ? { ...q, sectionId: undefined } : q))
+    const removedIndex = sections.findIndex((s) => s.id === sectionId)
+    const removed = sections[removedIndex]
+    if (!removed) return
+    // Câu hỏi thuộc phần bị xóa trở thành câu hỏi tự do (không mất nội dung),
+    // đặt đúng vào chỗ của phần đó; các phần phía sau lùi vị trí tương ứng.
+    const freed = questions
+      .filter((q) => q.sectionId === sectionId)
+      .map((q) => ({ ...q, sectionId: undefined }))
+    const freeQuestions = questions.filter((q) => !q.sectionId)
+    const slot = Math.min(sectionPosition(removed), freeQuestions.length)
+    const nextFree = [...freeQuestions.slice(0, slot), ...freed, ...freeQuestions.slice(slot)]
+    const inSections = questions.filter((q) => q.sectionId && q.sectionId !== sectionId)
+
+    setQuestions([...inSections, ...nextFree])
+    setSections((prev) =>
+      prev
+        .filter((s) => s.id !== sectionId)
+        .map((s) => {
+          const pos = Math.min(sectionPosition(s), freeQuestions.length)
+          const comesAfter =
+            pos > slot || (pos === slot && prev.indexOf(s) > removedIndex)
+          return comesAfter ? { ...s, position: pos + freed.length } : s
+        })
     )
   }
 
@@ -614,7 +641,7 @@ export function ExerciseEditorDrawer({
             word_limit_max: '250',
           }
         }
-        const blankMatches = (q.content.match(/___/g) ?? []).length
+        const blankMatches = countBlanks(q.content)
         const blankCount = Math.max(1, blankMatches)
         return {
           localId: q.localId,
@@ -633,11 +660,37 @@ export function ExerciseEditorDrawer({
   }
 
   const removeQuestion = (localId: string) => {
+    if (questions.length <= 1) return
+    // Xoá một câu tự do thì các phần đứng sau nó lùi lên một vị trí
+    const freeIndex = questions.filter((q) => !q.sectionId).findIndex((q) => q.localId === localId)
+    if (freeIndex !== -1) {
+      setSections((prev) =>
+        prev.map((s) =>
+          sectionPosition(s) > freeIndex ? { ...s, position: sectionPosition(s) - 1 } : s
+        )
+      )
+    }
     setQuestions((prev) => (prev.length <= 1 ? prev : prev.filter((q) => q.localId !== localId)))
   }
 
   const updateQuestion = (localId: string, updater: (q: DraftQuestion) => DraftQuestion) => {
     setQuestions((prev) => prev.map((q) => (q.localId === localId ? updater(q) : q)))
+  }
+
+  /** Đổi nội dung câu hỏi; với dạng Điền từ thì ô đáp án tự khớp theo các `__` trong câu. */
+  const setQuestionContent = (localId: string, content: string) => {
+    updateQuestion(localId, (q) =>
+      q.question_type === 'fill_blank'
+        ? {
+            ...q,
+            content,
+            blanks: syncBlanksWithContent(q.content, content, q.blanks, () => ({
+              accepted_answers: [],
+              draftInput: '',
+            })),
+          }
+        : { ...q, content }
+    )
   }
 
   const addBlankAnswer = (questionId: string, blankIdx: number) => {
@@ -894,10 +947,12 @@ export function ExerciseEditorDrawer({
 
     // Các phần Listening/Reading: lưu kèm bài tập; đồng thời suy ra trường cũ
     // (audio_url / reading_passage) từ phần đầu tiên để tương thích dữ liệu cũ.
+    const freeQuestionCount = questions.filter((q) => !q.sectionId).length
     const sectionInputs = sections.map((s) => ({
       id: s.id,
       kind: s.kind,
       title: s.kind === 'listening' ? 'Phần Listening' : 'Phần Reading',
+      position: Math.min(sectionPosition(s), freeQuestionCount),
       ...(s.kind === 'listening' && s.audioUrl?.trim() ? { audio_url: s.audioUrl.trim() } : {}),
       ...(s.kind === 'reading' && s.readingPassage.trim()
         ? { reading_passage: s.readingPassage.trim() }
@@ -936,83 +991,73 @@ export function ExerciseEditorDrawer({
       ? Number((10 / questions.length).toFixed(2)).toString()
       : '0'
 
-  // Card render thống nhất: các phần Listening/Reading (câu hỏi của phần render lồng trong card),
-  // sau đó đến các câu hỏi tự do (không thuộc phần nào).
+  // Card render thống nhất theo thứ tự đã tạo: phần Listening/Reading nằm xen giữa các câu
+  // hỏi tự do theo `position` (câu hỏi của phần render lồng trong card phần).
   type RenderCard =
-    | { kind: 'section'; section: DraftSection; sectionIndex: number }
+    | { kind: 'section'; section: DraftSection; ordinal: number }
     | { kind: 'question'; question: DraftQuestion; qIndex: number }
+  const orderedItems = orderSectionsAndQuestions(
+    sections,
+    questions.filter((item) => !item.sectionId)
+  )
   // Câu hỏi theo từng phần (render lồng trong card phần)
   const sectionQuestionEntries = new Map<
     string,
     Array<{ question: DraftQuestion; qIndex: number }>
   >()
-  const flatQuestionEntries: Array<{ question: DraftQuestion; qIndex: number }> = []
-  let questionCounter = 0
-  for (const section of sections) {
-    const list: Array<{ question: DraftQuestion; qIndex: number }> = []
-    for (const q of questions.filter((item) => item.sectionId === section.id)) {
-      list.push({ question: q, qIndex: questionCounter++ })
-    }
-    sectionQuestionEntries.set(section.id, list)
-  }
-  for (const q of questions.filter((item) => !item.sectionId)) {
-    flatQuestionEntries.push({ question: q, qIndex: questionCounter++ })
-  }
   const renderCards: RenderCard[] = []
-  for (const [secIdx, section] of sections.entries()) {
-    renderCards.push({ kind: 'section', section, sectionIndex: secIdx })
-  }
-  for (const entry of flatQuestionEntries) {
-    renderCards.push({ kind: 'question', question: entry.question, qIndex: entry.qIndex })
-  }
-
-  // Nhãn số của từng câu hỏi, chung một dãy "Câu n" với các phần:
-  // câu trong phần đánh 1.1, 1.2... (n = số thứ tự phần), câu tự do đánh tiếp n+1, n+2...
+  // Chung một dãy "Câu n": phần chiếm một số (câu trong phần đánh n.1, n.2...),
+  // câu tự do chiếm số tiếp theo — tất cả theo thứ tự hiển thị.
   const questionNumberLabels = new Map<string, string>()
+  // Thứ tự câu hỏi theo hiển thị (để chia điểm và tìm "câu cuối")
+  const questionsInDisplayOrder: DraftQuestion[] = []
   {
     let ordinal = 0
-    for (const section of sections) {
+    let questionCounter = 0
+    for (const item of orderedItems) {
       ordinal += 1
-      let position = 0
-      for (const q of questions.filter((item) => item.sectionId === section.id)) {
-        position += 1
-        questionNumberLabels.set(q.localId, `${ordinal}.${position}`)
+      if (item.kind === 'section') {
+        const list: Array<{ question: DraftQuestion; qIndex: number }> = []
+        let position = 0
+        for (const q of questions.filter((entry) => entry.sectionId === item.section.id)) {
+          position += 1
+          questionNumberLabels.set(q.localId, `${ordinal}.${position}`)
+          list.push({ question: q, qIndex: questionCounter++ })
+          questionsInDisplayOrder.push(q)
+        }
+        sectionQuestionEntries.set(item.section.id, list)
+        renderCards.push({ kind: 'section', section: item.section, ordinal })
+      } else {
+        questionNumberLabels.set(item.question.localId, String(ordinal))
+        renderCards.push({ kind: 'question', question: item.question, qIndex: questionCounter++ })
+        questionsInDisplayOrder.push(item.question)
       }
-    }
-    for (const q of questions.filter((item) => !item.sectionId)) {
-      ordinal += 1
-      questionNumberLabels.set(q.localId, String(ordinal))
     }
   }
 
   // "Câu cuối" tính theo thứ tự card hiển thị (gồm cả câu lồng trong phần Listening/Reading)
   const latestQuestionType: CourseExerciseQuestionType =
-    [...sectionQuestionEntries.values(), flatQuestionEntries]
-      .flat()
-      .slice(-1)[0]?.question.question_type ?? 'multiple_choice'
+    questionsInDisplayOrder.slice(-1)[0]?.question_type ?? 'multiple_choice'
 
-  const renderSectionCard = (section: DraftSection, sectionIndex: number) => {
+  const renderSectionCard = (section: DraftSection, ordinal: number) => {
     const isListening = section.kind === 'listening'
     const sectionQuestions = questions.filter((item) => item.sectionId === section.id)
 
     return (
       <div
         key={section.id}
+        ref={(el) => {
+          if (el) questionCardRefs.current.set(section.id, el)
+          else questionCardRefs.current.delete(section.id)
+        }}
         className={`space-y-3 rounded-xl border p-5 shadow-[0_1px_4px_rgba(0,0,0,0.03)] ${
           isListening ? 'border-sky-300 bg-sky-50/50' : 'border-emerald-300 bg-emerald-50/50'
         }`}
       >
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            <span
-              className={`flex size-6 items-center justify-center rounded-md text-xs font-bold ${
-                isListening ? 'bg-sky-600 text-white' : 'bg-emerald-600 text-white'
-              }`}
-            >
-              {isListening ? '🎧' : '📖'}
-            </span>
             <span className="text-xs font-extrabold text-ink-900">
-              {isListening ? `Câu ${sectionIndex + 1}/Listening` : `Câu ${sectionIndex + 1}/Reading`}
+              {isListening ? `Câu ${ordinal}/Listening` : `Câu ${ordinal}/Reading`}
             </span>
             <span
               className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
@@ -1222,26 +1267,11 @@ export function ExerciseEditorDrawer({
                           )}
                         </label>
                         {question.question_type === 'fill_blank' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQuestion(question.localId, (q) => {
-                                if (q.question_type !== 'fill_blank') return q
-                                const separator = q.content.endsWith(' ') || q.content === '' ? '' : ' '
-                                const nextContent = `${q.content}${separator}___ `
-                                const blankMatches = (nextContent.match(/___/g) ?? []).length
-                                const nextBlanks = [...q.blanks]
-                                while (nextBlanks.length < blankMatches) {
-                                  nextBlanks.push({ accepted_answers: [], draftInput: '' })
-                                }
-                                return { ...q, content: nextContent, blanks: nextBlanks }
-                              })
-                            }
-                            className="inline-flex h-6 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
-                          >
-                            <Plus className="size-3" />
-                            Chèn ô trống (___)
-                          </button>
+                          <span className="text-[10.5px] text-ink-400">
+                            Gõ <kbd className="rounded border border-slate-200 bg-white px-1 font-mono text-[10px] text-ink-600">__</kbd>{' '}
+                            hoặc <kbd className="rounded border border-slate-200 bg-white px-1 font-mono text-[10px] text-ink-600">Ctrl + Space</kbd>{' '}
+                            để tạo ô trống
+                          </span>
                         )}
                       </div>
                       <textarea
@@ -1254,12 +1284,22 @@ export function ExerciseEditorDrawer({
                               ? 'VD: Nối cặp từ tương ứng'
                               : question.question_type === 'speaking' || question.question_type === 'writing'
                                 ? ''
-                                : 'VD: She ___ to school every morning. (dùng ___ cho mỗi chỗ trống)'
+                                : 'VD: She __ to school every morning.'
                         }
                         value={question.content}
-                        onChange={(e) =>
-                          updateQuestion(question.localId, (q) => ({ ...q, content: e.target.value }))
-                        }
+                        onChange={(e) => setQuestionContent(question.localId, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (question.question_type !== 'fill_blank' || !isInsertBlankShortcut(e)) return
+                          e.preventDefault()
+                          const textarea = e.currentTarget
+                          const { value, cursor } = insertBlankAt(
+                            textarea.value,
+                            textarea.selectionStart,
+                            textarea.selectionEnd
+                          )
+                          setQuestionContent(question.localId, value)
+                          requestAnimationFrame(() => textarea.setSelectionRange(cursor, cursor))
+                        }}
                       />
                     </div>
                   )}
@@ -1534,7 +1574,7 @@ export function ExerciseEditorDrawer({
                               <span className="text-[11.5px] font-bold text-ink-800">
                                 Ô trống #{blankIdx + 1}
                               </span>
-                              {question.blanks.length > 1 && (
+                              {question.blanks.length > 1 && countBlanks(question.content) === 0 && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1630,22 +1670,24 @@ export function ExerciseEditorDrawer({
                         ))}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQuestion(question.localId, (q) => {
-                            if (q.question_type !== 'fill_blank') return q
-                            return {
-                              ...q,
-                              blanks: [...q.blanks, { accepted_answers: [], draftInput: '' }],
-                            }
-                          })
-                        }
-                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-slate-50/60 px-3 text-[11px] font-semibold text-ink-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
-                      >
-                        <Plus className="size-3" />
-                        Thêm ô trống cho câu này
-                      </button>
+                      {countBlanks(question.content) === 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuestion(question.localId, (q) => {
+                              if (q.question_type !== 'fill_blank') return q
+                              return {
+                                ...q,
+                                blanks: [...q.blanks, { accepted_answers: [], draftInput: '' }],
+                              }
+                            })
+                          }
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-slate-50/60 px-3 text-[11px] font-semibold text-ink-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                        >
+                          <Plus className="size-3" />
+                          Thêm ô trống cho câu này
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1925,7 +1967,7 @@ export function ExerciseEditorDrawer({
 
               {renderCards.map((card) =>
                 card.kind === 'section'
-                  ? renderSectionCard(card.section, card.sectionIndex)
+                  ? renderSectionCard(card.section, card.ordinal)
                   : renderQuestionCard(card.question, card.qIndex)
               )}
 

@@ -42,7 +42,7 @@ export const workshopOpenApiPaths = {
   '/api/workshops': {
     get: {
       tags: ['Workshops'],
-      summary: 'Upcoming scheduled workshops (no Zoom link)',
+      summary: 'Upcoming scheduled workshops (no join link)',
       description: 'Sorted by start time. maxParticipants/seatsLeft are null for unlimited workshops; canRegister combines the open flag, status, start time and capacity.',
       parameters: [{ in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 50, default: 2 } }],
       responses: { '200': ok('Workshop list'), '400': err('Invalid limit') },
@@ -54,7 +54,7 @@ export const workshopOpenApiPaths = {
   '/api/workshops/{workshopId}': {
     get: {
       tags: ['Workshops'],
-      summary: 'Public workshop detail (no Zoom link)',
+      summary: 'Public workshop detail (no join link)',
       parameters: [uuidParam('workshopId')],
       responses: { '200': ok('Workshop'), '404': err('Workshop not found') },
     },
@@ -63,7 +63,7 @@ export const workshopOpenApiPaths = {
     post: {
       tags: ['Workshops'],
       summary: 'Register the signed-in user',
-      description: 'Uses the account email. Free workshop → status confirmed and the Zoom link is emailed. Paid workshop → status pending_payment with VietQR details; the seat is held for 15 minutes.',
+      description: 'Uses the account email. Free workshop → status confirmed and the join link is emailed. Paid workshop → status pending_payment with VietQR details; the seat is held for 15 minutes.',
       security: [{ bearerAuth: [] }],
       parameters: [uuidParam('workshopId')],
       requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { fullName: contactProperties.fullName, phoneNumber: contactProperties.phoneNumber } } } } },
@@ -158,7 +158,7 @@ export const workshopOpenApiPaths = {
     },
   },
   '/api/workshops/admin/workshops': {
-    get: { ...admin, summary: 'List all workshops with Zoom link and registration counters', responses: { '200': ok('Workshops'), ...adminErrors } },
+    get: { ...admin, summary: 'List all workshops with join link (Zoom, Google Meet, ...) and registration counters', responses: { '200': ok('Workshops'), ...adminErrors } },
     post: {
       ...admin,
       summary: 'Create a workshop',
@@ -171,7 +171,7 @@ export const workshopOpenApiPaths = {
     put: {
       ...admin,
       summary: 'Update a workshop',
-      description: 'If the Zoom link/passcode or the start/end time changes, every confirmed attendee is emailed the new details (data.notifiedCount).',
+      description: 'If the join link/passcode or the start/end time changes, every confirmed attendee is emailed the new details (data.notifiedCount).',
       parameters: [uuidParam('workshopId')],
       requestBody: body({ $ref: '#/components/schemas/WorkshopInput' }),
       responses: { '200': ok('Updated'), '409': err('Workshop is cancelled'), ...adminErrors },
@@ -196,17 +196,17 @@ export const workshopOpenApiPaths = {
     post: {
       ...admin,
       summary: 'Cancel a workshop',
-      description: 'Free attendees get a cancellation email. Paid attendees become refund cases and receive a link to submit their bank account. Unpaid holds are released.',
+      description: 'Every active registration (paid, free, or an unexpired payment hold) is cancelled and emailed a cancellation notice. The notice tells paid attendees to contact the organizer hotline/email with proof of payment for a manual refund; no refund case is created. Expired holds are cancelled without email.',
       parameters: [uuidParam('workshopId')],
       requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { reason: { type: 'string', maxLength: 1000 } } } } } },
-      responses: { '200': ok('data.refundCount, data.notifiedCount'), '409': err('Already cancelled'), ...adminErrors },
+      responses: { '200': ok('data.notifiedCount (emails queued), data.paidCount (notified attendees who had paid)'), '409': err('Already cancelled'), ...adminErrors },
     },
   },
   '/api/workshops/admin/workshops/{workshopId}/registrations': {
     get: { ...admin, summary: 'Registrations of a workshop', parameters: [uuidParam('workshopId')], responses: { '200': ok('Registrations'), ...adminErrors } },
   },
   '/api/workshops/admin/registrations/{registrationId}/resend-email': {
-    post: { ...admin, summary: 'Re-send the Zoom email to a confirmed attendee', parameters: [uuidParam('registrationId')], responses: { '200': ok('Queued'), '409': err('Registration is not confirmed'), ...adminErrors } },
+    post: { ...admin, summary: 'Re-send the join-link email to a confirmed attendee', parameters: [uuidParam('registrationId')], responses: { '200': ok('Queued'), '409': err('Registration is not confirmed'), ...adminErrors } },
   },
   '/api/workshops/admin/refunds': {
     get: {

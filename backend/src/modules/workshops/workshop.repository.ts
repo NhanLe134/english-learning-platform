@@ -222,14 +222,14 @@ export class WorkshopRepository {
     return data ? mapWorkshop(data as unknown as Row) : null
   }
 
-  async cancelWorkshop(id: string, reason: string | null): Promise<{ refundCount: number; notifiedCount: number }> {
+  async cancelWorkshop(id: string, reason: string | null): Promise<{ paidCount: number; notifiedCount: number }> {
     const { data, error } = await this.clientFactory().rpc('cancel_workshop', {
       p_workshop_id: id,
       p_reason: reason,
     })
     if (error) fail('Failed to cancel workshop', error)
     const result = (data ?? {}) as Row
-    return { refundCount: num(result.refundCount), notifiedCount: num(result.notifiedCount) }
+    return { paidCount: num(result.paidCount), notifiedCount: num(result.notifiedCount) }
   }
 
   async deleteWorkshop(id: string): Promise<boolean> {

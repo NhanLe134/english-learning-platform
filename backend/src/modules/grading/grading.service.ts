@@ -96,6 +96,15 @@ export class GradingService {
     private readonly sendNotification: NotificationCreator = defaultNotificationCreator
   ) {}
 
+  /** Giảng viên chỉ được thao tác trên khóa mình được phân công; admin không bị giới hạn */
+  private async assertAssignedToCourse(user: GradingTeacherUser, courseId: string): Promise<void> {
+    if (user.role !== 'TEACHER') return
+    const assigned = await this.repo.listAssignedCourseIds(user.id)
+    if (!assigned.has(courseId)) {
+      throw new GradingRequestError('Bạn chưa được phân công phụ trách khóa học này.', 403)
+    }
+  }
+
   async getExerciseOverview(
     courseId: string,
     exerciseId: string,
@@ -112,6 +121,7 @@ export class GradingService {
     if (!exercise || exercise.course_id !== courseId) {
       throw new GradingRequestError('Không tìm thấy bài tập trong khóa học này.', 404)
     }
+    await this.assertAssignedToCourse(user, courseId)
 
     const [enrolledStudents, attempts] = await Promise.all([
       this.repo.listEnrolledStudents(courseId),
@@ -210,7 +220,13 @@ export class GradingService {
       throw new GradingRequestError('Bạn không có quyền truy cập trang chấm bài.', 403)
     }
 
-    const exercises = await this.repo.listExercisesWithCourse()
+    const allExercises = await this.repo.listExercisesWithCourse()
+    // Giảng viên chỉ thấy bài của các khóa mình được phân công; admin thấy tất cả
+    const assignedCourseIds =
+      user.role === 'TEACHER' ? await this.repo.listAssignedCourseIds(user.id) : null
+    const exercises = assignedCourseIds
+      ? allExercises.filter((e) => assignedCourseIds.has(e.course_id))
+      : allExercises
     if (exercises.length === 0) return []
 
     const metaByExercise = new Map(exercises.map((e) => [e.id, e]))
@@ -301,6 +317,13 @@ export class GradingService {
     if (!target) {
       throw new GradingRequestError('Không tìm thấy bài nộp.', 404)
     }
+    if (user.role === 'TEACHER') {
+      const exercise = await this.repo.findExerciseMeta(target.exercise_id)
+      if (!exercise) {
+        throw new GradingRequestError('Không tìm thấy bài tập của bài nộp này.', 404)
+      }
+      await this.assertAssignedToCourse(user, exercise.course_id)
+    }
 
     const { attemptStatus } = await this.repo.saveReview(
       target.id,
@@ -378,6 +401,7 @@ export class GradingService {
     if (!exercise) {
       throw new GradingRequestError('Không tìm thấy bài tập.', 404)
     }
+    await this.assertAssignedToCourse(user, exercise.course_id)
     const validIds = studentIds.filter((id) => UUID_PATTERN.test(id))
     if (validIds.length === 0) {
       throw new GradingRequestError('Vui lòng chọn ít nhất 1 học viên để gửi nhắc nhở.', 400)

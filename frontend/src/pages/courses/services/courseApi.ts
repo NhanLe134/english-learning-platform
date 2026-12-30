@@ -17,14 +17,16 @@ async function authenticatedRequest<T>(
   path: string,
   init: RequestInit,
   accessToken: string | null,
-  refreshAccessToken: () => Promise<string>
+  refreshAccessToken: () => Promise<string>,
+  /** admin: /courses/admin (mặc định) — teacher: /courses/teacher (khóa được phân công) */
+  scope: 'admin' | 'teacher' = 'admin'
 ): Promise<ApiResponse<T>> {
   if (!accessToken) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
 
   const send = (token: string) => {
     const headers = new Headers(init.headers)
     headers.set('Authorization', `Bearer ${token}`)
-    return fetch(`${API_BASE_URL}/courses/admin${path}`, {
+    return fetch(`${API_BASE_URL}/courses/${scope}${path}`, {
       ...init,
       headers,
       credentials: 'include',
@@ -83,7 +85,8 @@ export const courseApi = {
   async list(
     filters: CourseFilters,
     accessToken: string | null,
-    refreshAccessToken: () => Promise<string>
+    refreshAccessToken: () => Promise<string>,
+    scope: 'admin' | 'teacher' = 'admin'
   ): Promise<{ courses: Course[]; pagination: CoursePagination }> {
     const params = new URLSearchParams({
       page: String(filters.page),
@@ -99,7 +102,8 @@ export const courseApi = {
       `?${params.toString()}`,
       { method: 'GET' },
       accessToken,
-      refreshAccessToken
+      refreshAccessToken,
+      scope
     )
     if (!Array.isArray(response.data) || !response.pagination) {
       throw new Error('Phản hồi danh sách khóa học không đúng định dạng.')

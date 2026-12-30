@@ -75,6 +75,17 @@ export class CourseService {
   }
 
   async listManagedCourses(query: Record<string, unknown>): Promise<ManagedCoursePage> {
+    return this.repository.findCourses(this.parseCourseListQuery(query))
+  }
+
+  /** Khóa học giảng viên được phân công (cùng bộ lọc/phân trang như trang admin) */
+  async listTeacherCourses(query: Record<string, unknown>, teacherId: string): Promise<ManagedCoursePage> {
+    const filters = this.parseCourseListQuery(query)
+    const courseIds = await this.repository.findAssignedCourseIds(teacherId)
+    return this.repository.findCourses({ ...filters, courseIds })
+  }
+
+  private parseCourseListQuery(query: Record<string, unknown>): CourseListFilters {
     const page = this.parsePositiveInteger(query.page, 1, 'page', 1_000_000)
     const limit = this.parsePositiveInteger(query.limit, 10, 'limit', 100)
     const search = typeof query.search === 'string' ? query.search.trim().slice(0, 100) : ''
@@ -92,7 +103,7 @@ export class CourseService {
       throw new CourseRequestError('Course sort order is invalid.', 400)
     }
 
-    return this.repository.findCourses({
+    return {
       search,
       category,
       level: levelValue as CourseListFilters['level'],
@@ -100,7 +111,7 @@ export class CourseService {
       sort: sortValue as CourseListFilters['sort'],
       page,
       limit,
-    })
+    }
   }
 
   async listPublishedCourses(): Promise<CourseCatalogEntry[]> {

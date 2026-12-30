@@ -13,6 +13,7 @@ import { courseCatalogApi } from '../courses/services/courseCatalogApi'
 import type { CourseReference } from '../courses/course-data'
 import { lessonApi, type LessonTopicItem } from '../them_bai_giang/services/lessonApi'
 import { useAuth } from '../auth/auth-context'
+import { managementPath } from '../quan_ly_nguoi_dung/managementArea'
 
 const LEVEL_LABELS: Record<string, string> = {
   beginner: 'Cơ bản',
@@ -89,7 +90,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
 
   const navigateAdmin = (tab: string) => {
     if (tab === 'quan_ly_nguoi_dung') window.location.assign('/admin/users')
-    if (tab === 'khoa_hoc_bai_tap') window.location.assign('/admin/courses')
+    if (tab === 'khoa_hoc_bai_tap') window.location.assign(managementPath('/admin/courses'))
     if (tab === 'thanh_toan') window.location.assign('/admin/payments')
   }
 
@@ -99,7 +100,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
       <div className="user-management-main-wrapper">
         <TopHeader
           breadcrumb={[
-            { label: 'Quản lý khóa học', href: '/admin/courses' },
+            { label: 'Quản lý khóa học', href: managementPath('/admin/courses') },
             { label: 'Quản lý bài giảng' },
           ]}
         />
@@ -134,7 +135,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
 
               <button
                 type="button"
-                onClick={() => window.location.assign(`/admin/lessons/new?courseId=${courseId}`)}
+                onClick={() => window.location.assign(managementPath(`/admin/lessons/new?courseId=${courseId}`))}
                 className="flex h-[34px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded bg-gradient-to-r from-brand-600 to-brand-700 px-3.5 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(200,16,46,0.25)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(200,16,46,0.35)] active:translate-y-0 active:scale-98 focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <Plus className="size-3.5 shrink-0" aria-hidden />
@@ -236,7 +237,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
                 {courseId && (
                   <button
                     type="button"
-                    onClick={() => window.location.assign(`/admin/lessons/new?courseId=${courseId}`)}
+                    onClick={() => window.location.assign(managementPath(`/admin/lessons/new?courseId=${courseId}`))}
                     className="mt-1 flex h-[34px] cursor-pointer items-center gap-2 rounded bg-gradient-to-r from-brand-600 to-brand-700 px-4 text-xs font-bold text-white shadow-[0_2px_8px_rgba(200,16,46,0.25)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(200,16,46,0.35)] active:translate-y-0 active:scale-98"
                   >
                     <Plus className="size-3.5" aria-hidden />

@@ -33,7 +33,7 @@ export class TeacherRepository {
       await client.query('BEGIN')
       const { rows } = await client.query(
         `INSERT INTO public.profiles (id,email,full_name,nickname,phone_number,role,avatar_url,status,is_verified)
-         VALUES (gen_random_uuid(),$1,$2,$3,$4,'TEACHER',$5,'active',true)
+         VALUES (gen_random_uuid(),$1,$2,$3,$4,'TEACHER',$5,'pending',true)
          RETURNING ${USER_COLUMNS}`,
         [input.email.trim().toLowerCase(), input.fullName.trim(), input.nickname, input.phoneNumber, input.avatarUrl]
       )

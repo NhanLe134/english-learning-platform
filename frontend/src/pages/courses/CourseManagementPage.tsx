@@ -23,6 +23,7 @@ import {
 import { useAuth } from '../auth/auth-context'
 import { Sidebar } from '../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../quan_ly_nguoi_dung/components/TopHeader'
+import { isTeacherManagementArea, managementPath } from '../quan_ly_nguoi_dung/managementArea'
 import { userApi } from '../quan_ly_nguoi_dung/services/userApi'
 import type { UserProfile } from '../quan_ly_nguoi_dung/types'
 import { CourseDrawer, type CourseDrawerMode } from './components/CourseDrawer'
@@ -83,6 +84,9 @@ const filterControlClass =
 
 export function CourseManagementPage() {
   const { accessToken, refreshSession } = useAuth()
+  // /teacher/courses: giảng viên chỉ xem các khóa được phân công và quản lý bài giảng/bài tập;
+  // không tạo/sửa/xóa/lưu trữ khóa và không xem số liệu doanh thu
+  const [isTeacher] = useState(() => isTeacherManagementArea())
   const [filters, setFilters] = useState(initialFilters)
   const [courses, setCourses] = useState<Course[]>([])
   const [pagination, setPagination] = useState(initialPagination)
@@ -120,6 +124,7 @@ export function CourseManagementPage() {
 
   // Danh sách phân loại riêng biệt của mọi khóa (dropdown trong drawer)
   const loadCategories = useCallback(async () => {
+    if (isTeacher) return
     try {
       const categories = await courseApi.getCategories(
         accessToken,
@@ -129,7 +134,7 @@ export function CourseManagementPage() {
     } catch {
       // Bỏ qua — drawer vẫn dùng danh sách từ các khóa đang hiển thị
     }
-  }, [accessToken, refreshSession])
+  }, [accessToken, isTeacher, refreshSession])
 
   useEffect(() => {
     void loadCategories()
@@ -142,7 +147,8 @@ export function CourseManagementPage() {
       const result = await courseApi.list(
         filters,
         accessToken,
-        async () => (await refreshSession()).accessToken
+        async () => (await refreshSession()).accessToken,
+        isTeacher ? 'teacher' : 'admin'
       )
       if (requestId !== latestRequest.current) return
       setCourses(result.courses)
@@ -155,7 +161,7 @@ export function CourseManagementPage() {
     } finally {
       if (requestId === latestRequest.current) setLoading(false)
     }
-  }, [accessToken, filters, refreshSession])
+  }, [accessToken, filters, isTeacher, refreshSession])
 
   useEffect(() => {
     const timer = setTimeout(() => void loadCourses(), 200)
@@ -167,7 +173,7 @@ export function CourseManagementPage() {
 
   // Danh sách giảng viên để hiển thị tên + avatar trên thẻ khóa học (map theo teacher_id)
   useEffect(() => {
-    if (!accessToken) return
+    if (!accessToken || isTeacher) return
     let cancelled = false
     userApi
       .getUsers(
@@ -184,11 +190,11 @@ export function CourseManagementPage() {
     return () => {
       cancelled = true
     }
-  }, [accessToken, refreshSession])
+  }, [accessToken, isTeacher, refreshSession])
 
-  // Số liệu tháng hiện tại cho hai thẻ thống kê
+  // Số liệu tháng hiện tại cho hai thẻ thống kê (chỉ admin)
   useEffect(() => {
-    if (!accessToken) return
+    if (!accessToken || isTeacher) return
     let cancelled = false
     courseApi
       .getMonthlyStatistics(accessToken, async () => (await refreshSession()).accessToken)
@@ -203,7 +209,7 @@ export function CourseManagementPage() {
     return () => {
       cancelled = true
     }
-  }, [accessToken, refreshSession])
+  }, [accessToken, isTeacher, refreshSession])
 
   // "2026-12" → T12 và 12/2026; trước khi có dữ liệu thì dùng tháng hiện tại của trình duyệt
   const [statsYear, statsMonth] = (stats?.month ?? browserMonth).split('-').map(Number)
@@ -311,7 +317,7 @@ export function CourseManagementPage() {
 
       <Sidebar activeTab="khoa_hoc_bai_tap" onTabChange={navigateAdmin} />
       <div className="user-management-main-wrapper">
-        <TopHeader currentPage="Quản lý khóa học" />
+        <TopHeader currentPage={isTeacher ? 'Khóa học của tôi' : 'Quản lý khóa học'} />
 
         <main className="min-h-screen bg-white px-8 py-8">
           {/* Tiêu đề trang + các hành động chính */}
@@ -319,9 +325,12 @@ export function CourseManagementPage() {
             <div>
               <h1 className="text-2xl font-bold text-ink-900">Quản lý Khóa học</h1>
               <p className="mt-1 max-w-xl text-sm text-ink-500">
-                Quản lý danh mục giáo trình, phân công giảng viên phụ trách, học phí và xuất bản khóa học trên YourEnglishVoice
+                {isTeacher
+                  ? 'Các khóa học bạn được phân công phụ trách: quản lý bài giảng và bài tập của từng khóa.'
+                  : 'Quản lý danh mục giáo trình, phân công giảng viên phụ trách, học phí và xuất bản khóa học trên YourEnglishVoice'}
               </p>
             </div>
+            {!isTeacher && (
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -332,9 +341,11 @@ export function CourseManagementPage() {
                 Thêm khóa mới
               </button>
             </div>
+            )}
           </div>
 
-          {/* Hai thẻ số liệu của tháng hiện tại (giờ Việt Nam) */}
+          {/* Hai thẻ số liệu của tháng hiện tại (giờ Việt Nam) — chỉ admin */}
+          {!isTeacher && (
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:max-w-[62%]">
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-5">
               <div>
@@ -375,6 +386,7 @@ export function CourseManagementPage() {
               </span>
             </div>
           </div>
+          )}
 
           {/* Thanh tìm kiếm và bộ lọc */}
           <section
@@ -453,8 +465,14 @@ export function CourseManagementPage() {
             ) : courses.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white py-16 text-center">
                 <BookOpen size={30} className="text-ink-400" />
-                <strong className="text-sm font-semibold text-ink-900">Chưa có khóa học phù hợp</strong>
-                <span className="text-xs text-ink-500">Thử thay đổi bộ lọc hoặc thêm khóa học mới.</span>
+                <strong className="text-sm font-semibold text-ink-900">
+                  {isTeacher ? 'Không có khóa học nào' : 'Chưa có khóa học phù hợp'}
+                </strong>
+                <span className="text-xs text-ink-500">
+                  {isTeacher
+                    ? 'Bạn chưa được phân công khóa học nào, hoặc không có khóa nào khớp bộ lọc.'
+                    : 'Thử thay đổi bộ lọc hoặc thêm khóa học mới.'}
+                </span>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
@@ -464,7 +482,9 @@ export function CourseManagementPage() {
                   return (
                     <article
                       key={course.id}
-                      onClick={() => setDrawerState({ mode: 'view', course })}
+                      onClick={() => {
+                        if (!isTeacher) setDrawerState({ mode: 'view', course })
+                      }}
                       className="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-slate-200 bg-white transition-shadow hover:shadow-md"
                     >
                       <div className="relative h-44 bg-slate-100">
@@ -487,6 +507,7 @@ export function CourseManagementPage() {
                           <i className={`size-1.5 rounded-full ${pill.dotClassName}`} />
                           {pill.label}
                         </span>
+                        {!isTeacher && (
                         <div className="absolute right-3 top-3 flex items-center gap-2">
                           <button
                             type="button"
@@ -511,6 +532,7 @@ export function CourseManagementPage() {
                             <Trash2 size={14} />
                           </button>
                         </div>
+                        )}
                       </div>
 
                       <div className="flex flex-1 flex-col gap-3 p-5">
@@ -547,7 +569,7 @@ export function CourseManagementPage() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {course.status === 'archived' ? (
+                          {course.status === 'archived' && !isTeacher ? (
                             <button
                               type="button"
                               onClick={(event) => {
@@ -564,7 +586,7 @@ export function CourseManagementPage() {
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation()
-                                window.location.assign(`/admin/lessons?courseId=${course.id}`)
+                                window.location.assign(managementPath(`/admin/lessons?courseId=${course.id}`))
                               }}
                               className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200/90 bg-white text-[11.5px] font-semibold text-slate-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:bg-slate-50 hover:text-slate-900 active:translate-y-0 active:scale-98 cursor-pointer"
                             >
@@ -578,12 +600,13 @@ export function CourseManagementPage() {
                             aria-label={`Quản lý ${course.exercise_count ?? 0} bài tập`}
                             onClick={(event) => {
                               event.stopPropagation()
-                              window.location.assign(`/admin/exercises?courseId=${course.id}`)
+                              window.location.assign(managementPath(`/admin/exercises?courseId=${course.id}`))
                             }}
                             className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all duration-150 ease-out hover:bg-slate-50 hover:text-ink-700 active:scale-98 cursor-pointer"
                           >
                             <ClipboardList size={13} />
                           </button>
+                          {!isTeacher && (
                           <button
                             type="button"
                             title={course.status === 'published' ? 'Lưu trữ khóa học' : 'Công khai khóa học'}
@@ -596,13 +619,15 @@ export function CourseManagementPage() {
                           >
                             {course.status === 'published' ? <Archive size={13} /> : <Play size={13} />}
                           </button>
+                          )}
                         </div>
                       </div>
                     </article>
                   )
                 })}
 
-                {/* Thẻ tạo khóa học mới — mở drawer thêm khóa học */}
+                {/* Thẻ tạo khóa học mới — mở drawer thêm khóa học (chỉ admin) */}
+                {!isTeacher && (
                 <button
                   type="button"
                   onClick={() => setDrawerState({ mode: 'create', course: null })}
@@ -613,6 +638,7 @@ export function CourseManagementPage() {
                   </span>
                   <span className="text-sm font-semibold text-ink-900">Tạo khóa học mới</span>
                 </button>
+                )}
               </div>
             )}
 

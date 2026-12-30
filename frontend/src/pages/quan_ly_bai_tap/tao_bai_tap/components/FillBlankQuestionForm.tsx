@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import type { FillBlankQuestionDraft } from '../types'
+import { countBlanks } from '../../fillBlank'
 
 interface FillBlankQuestionFormProps {
   question: FillBlankQuestionDraft
@@ -8,6 +9,8 @@ interface FillBlankQuestionFormProps {
 }
 
 export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionFormProps) {
+  // Câu đã có ký hiệu ô trống thì số ô do nội dung câu quyết định (tự thêm/bớt khi gõ)
+  const blanksFollowText = countBlanks(question.label) > 0
   const [draftInputs, setDraftInputs] = useState<Record<number, string>>({})
 
   const handleAddAnswer = (blankIdx: number) => {
@@ -90,7 +93,9 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-[#6B7076]">
-          Dùng <strong className="text-[#17181C]">___</strong> trong nội dung câu hỏi để đánh dấu vị trí chỗ trống. Mỗi chỗ trống có thể nhận nhiều đáp án đúng.
+          Gõ <strong className="text-[#17181C]">__</strong> hoặc bấm{' '}
+          <strong className="text-[#17181C]">Ctrl + Space</strong> trong nội dung câu hỏi để tạo chỗ trống;
+          ô đáp án bên dưới tự thêm theo. Mỗi chỗ trống có thể nhận nhiều đáp án đúng.
         </p>
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#3D4046]">
@@ -119,7 +124,7 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
                 Đáp án chấp nhận cho chỗ trống {blankIdx + 1}
               </span>
 
-              {question.blanks.length > 1 && (
+              {question.blanks.length > 1 && !blanksFollowText && (
                 <button
                   type="button"
                   onClick={() => handleRemoveBlank(blankIdx)}
@@ -193,16 +198,18 @@ export function FillBlankQuestionForm({ question, onChange }: FillBlankQuestionF
         ))}
       </div>
 
-      <div>
-        <button
-          type="button"
-          onClick={handleAddBlank}
-          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 text-xs font-semibold text-[#17181C] transition-colors hover:border-[#C8102E] hover:bg-[#FEF1F2] hover:text-[#C8102E]"
-        >
-          <Plus className="size-3.5" />
-          Thêm chỗ trống
-        </button>
-      </div>
+      {!blanksFollowText && (
+        <div>
+          <button
+            type="button"
+            onClick={handleAddBlank}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 text-xs font-semibold text-[#17181C] transition-colors hover:border-[#C8102E] hover:bg-[#FEF1F2] hover:text-[#C8102E]"
+          >
+            <Plus className="size-3.5" />
+            Thêm chỗ trống
+          </button>
+        </div>
+      )}
 
       {/* Âm thanh đọc cả câu (Listening) — link Google Drive */}
       <label className="block">

@@ -34,7 +34,7 @@ import { ContactPage } from './pages/contact/ContactPage'
 import { TeacherDashboardPage } from './pages/courses/TeacherDashboardPage'
 import { TeacherAccountActionPage } from './pages/auth/TeacherAccountActionPage'
 import { AuthProvider } from './pages/auth/AuthContext'
-import { useAuth } from './pages/auth/auth-context'
+import { getTeacherLandingPath, useAuth } from './pages/auth/auth-context'
 import {
   GUEST_NAVIGATE_EVENT,
   isGuestRegistrationFlowPath,
@@ -50,6 +50,8 @@ function AppRoutes() {
   const pathname = location.pathname
   const isAdminRoute = pathname.startsWith('/admin')
   const isTeacherArea = pathname.startsWith('/teacher')
+  // Giảng viên mới do admin tạo (status "pending") phải đổi mật khẩu ở lần đăng nhập đầu tiên
+  const mustChangeTeacherPassword = user?.role === 'TEACHER' && user.status === 'pending'
   const isTeacherPublicRoute = ['/teacher/login', '/teacher/activate', '/teacher/reset-password', '/teacher/forgot-password'].includes(pathname)
   const isStudentArea = pathname === '/my-courses' || pathname.startsWith('/student') || pathname.startsWith('/my-courses/')
   const isAuthCallback = pathname === '/auth/callback'
@@ -123,8 +125,11 @@ function AppRoutes() {
         window.location.replace('/admin/dashboard')
       }
     } else if (user?.role === 'TEACHER') {
-      if (!isTeacherArea || pathname === '/teacher/login' || pathname === '/teacher/forgot-password') {
-        window.location.replace('/teacher/dashboard')
+      if (mustChangeTeacherPassword) {
+        // Lần đăng nhập đầu tiên: chỉ được ở màn hình đổi mật khẩu cho tới khi đổi xong
+        if (pathname !== '/teacher/dashboard') window.location.replace('/teacher/dashboard')
+      } else if (!isTeacherArea || pathname === '/teacher/login' || pathname === '/teacher/forgot-password') {
+        window.location.replace(getTeacherLandingPath(user.status))
       }
     } else if (user?.role === 'STUDENT') {
       // Học viên đã đăng nhập: không vào được admin, teacher và không mở lại trang login/register
@@ -149,7 +154,7 @@ function AppRoutes() {
         window.location.replace(`/course${window.location.search}${window.location.hash}`)
       }
     }
-  }, [isAdminRoute, isAuthCallback, isAuthPage, isInitializing, isLegacyCourseListRoute, isStudentArea, isTeacherArea, isTeacherPublicRoute, pathname, user])
+  }, [isAdminRoute, isAuthCallback, isAuthPage, isInitializing, isLegacyCourseListRoute, isStudentArea, isTeacherArea, isTeacherPublicRoute, mustChangeTeacherPassword, pathname, user])
 
   // Trạng thái đang xác minh quyền hoặc đang điều hướng
   if (!isAuthCallback) {
@@ -170,6 +175,9 @@ function AppRoutes() {
     }
     if (user?.role === 'TEACHER' && !isTeacherArea && !isAdminRoute && pathname !== '/auth/callback') {
       return <main className="auth-route-status" role="status">Đang chuyển đến trang giáo viên…</main>
+    }
+    if (mustChangeTeacherPassword && pathname !== '/teacher/dashboard') {
+      return <main className="auth-route-status" role="status">Vui lòng đổi mật khẩu ở lần đăng nhập đầu tiên…</main>
     }
 
     if (isAdminRoute && (isInitializing || user?.role !== 'ADMIN')) {
@@ -242,9 +250,11 @@ function AppRoutes() {
       page = <EbookReaderPage />
       break
     case '/admin/courses':
+    case '/teacher/courses':
       page = <CourseManagementPage />
       break
     case '/admin/exercises':
+    case '/teacher/exercises':
       page = <QuanLyBaiTapPage />
       break
     case '/admin/exercises/new':
@@ -256,6 +266,7 @@ function AppRoutes() {
       page = <GradingPage />
       break
     case '/admin/lessons':
+    case '/teacher/lessons':
       // Quản lý bài giảng của một khóa học (?courseId=...)
       page = <QuanLyBaiGiangKhoaHocPage />
       break

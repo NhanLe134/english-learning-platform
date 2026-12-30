@@ -16,6 +16,11 @@ export interface ExerciseSection {
   title?: string
   audio_url?: string
   reading_passage?: string
+  /**
+   * Số câu hỏi tự do (không thuộc phần nào) đứng trước phần này trong bài.
+   * Không có (dữ liệu cũ) = 0, tức phần nằm ở đầu bài.
+   */
+  position?: number
 }
 
 export interface ExerciseSectionInput {
@@ -24,6 +29,7 @@ export interface ExerciseSectionInput {
   title?: string
   audio_url?: string
   reading_passage?: string
+  position?: number
 }
 export type ReorderSplitMode = 'word' | 'phrase'
 

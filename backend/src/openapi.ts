@@ -197,6 +197,28 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/courses/teacher': {
+      get: {
+        tags: ['Courses'],
+        summary: 'List courses assigned to the signed-in teacher',
+        description: 'TEACHER only. Same filters, pagination and item shape as GET /api/courses/admin, limited to courses where the teacher is the primary teacher (courses.teacher_id) or is assigned through course_teachers.',
+        operationId: 'listTeacherCourses',
+        security: adminSecurity,
+        parameters: [
+          { in: 'query', name: 'search', schema: { type: 'string', maxLength: 100 } },
+          { in: 'query', name: 'category', schema: { type: 'string', maxLength: 100 } },
+          { in: 'query', name: 'level', schema: { type: 'string', enum: ['all', 'beginner', 'intermediate', 'advanced'], default: 'all' } },
+          { in: 'query', name: 'status', schema: { type: 'string', enum: ['all', 'draft', 'published', 'archived'], default: 'all' } },
+          { in: 'query', name: 'sort', schema: { type: 'string', enum: ['newest', 'price_asc', 'price_desc'], default: 'newest' } },
+          { in: 'query', name: 'page', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+        ],
+        responses: {
+          '200': jsonResponse('Paginated assigned courses', { $ref: '#/components/schemas/ManagedCoursePageResponse' }),
+          ...adminResponses,
+        },
+      },
+    },
     '/api/courses/admin': {
       get: {
         tags: ['Courses'],
@@ -900,7 +922,7 @@ export const openApiDocument = {
       post: {
         tags: ['User Management'], summary: 'Create a teacher account with an initial password', operationId: 'createTeacher', security: adminSecurity,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['full_name', 'email', 'password'], properties: { full_name: { type: 'string', minLength: 1 }, email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 8, maxLength: 72, format: 'password' }, nickname: { type: 'string' }, phone_number: { type: 'string' }, avatar_url: { type: 'string', format: 'uri' } } } } } },
-        responses: { '201': jsonResponse('Active teacher profile'), ...adminResponses },
+        responses: { '201': jsonResponse('Teacher profile with status pending: the teacher can sign in with the initial password but must change it first (POST /api/auth/change-password sets status to active)'), ...adminResponses },
       },
     },
     '/api/teachers/admin/{id}': {
@@ -1891,6 +1913,28 @@ export const openApiDocument = {
           due_date: { type: 'string', format: 'date-time', nullable: true, description: 'Optional submission deadline; submissions after this count as late' },
           audio_url: { type: 'string', nullable: true, description: 'Exercise-level audio for Listening (Cloudinary direct URL or Google Drive share link)' },
           reading_passage: { type: 'string', nullable: true, maxLength: 20000, description: 'Reading passage for Reading exercises; students can highlight it while doing' },
+          sections: {
+            type: 'array',
+            maxItems: 20,
+            description: 'Listening/Reading parts. Questions belong to a part through section_id.',
+            items: {
+              type: 'object',
+              required: ['kind'],
+              properties: {
+                id: { type: 'string' },
+                kind: { type: 'string', enum: ['listening', 'reading'] },
+                title: { type: 'string' },
+                audio_url: { type: 'string', description: 'Required for listening parts' },
+                reading_passage: { type: 'string', maxLength: 20000, description: 'Required for reading parts' },
+                position: {
+                  type: 'integer',
+                  minimum: 0,
+                  maximum: 1000,
+                  description: 'Number of standalone questions (not in any part) placed before this part. Omitted = 0 (top of the exercise).',
+                },
+              },
+            },
+          },
           max_score: { type: 'number', minimum: 0.1, maximum: 1000, default: 10 },
           status: { type: 'string', enum: ['draft', 'published', 'archived'], default: 'published' },
           questions: {

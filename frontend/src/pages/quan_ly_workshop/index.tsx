@@ -23,12 +23,10 @@ import {
   type AdminWorkshop,
 } from '../workshops/workshopApi'
 import { WorkshopFormModal } from './components/WorkshopFormModal'
-import { WorkshopRefundsPanel } from './components/WorkshopRefundsPanel'
 import { WorkshopRegistrationsModal } from './components/WorkshopRegistrationsModal'
 import { btnDanger, btnIcon, btnPrimary, btnSecondary, btnWarning, chip, modalCard, modalOverlay, textareaClass } from './ui'
 import '../quan_ly_nguoi_dung/quan_ly_nguoi_dung.css'
 
-type Tab = 'workshops' | 'refunds'
 type TimeFilter = 'upcoming' | 'past' | 'cancelled' | 'all'
 
 function statusBadge(workshop: AdminWorkshop): { label: string; className: string; dot: string } {
@@ -52,7 +50,6 @@ export function QuanLyWorkshopPage() {
     [accessToken, refreshSession],
   )
 
-  const [tab, setTab] = useState<Tab>('workshops')
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('upcoming')
   const [search, setSearch] = useState('')
   const [workshops, setWorkshops] = useState<AdminWorkshop[] | null>(null)
@@ -64,7 +61,6 @@ export function QuanLyWorkshopPage() {
   const [cancelReason, setCancelReason] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<AdminWorkshop | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [openRefundCount, setOpenRefundCount] = useState(0)
 
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message })
@@ -74,12 +70,7 @@ export function QuanLyWorkshopPage() {
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [list, openRefunds] = await Promise.all([
-        api.list(),
-        api.refunds('open').catch(() => null),
-      ])
-      setWorkshops(list)
-      if (openRefunds) setOpenRefundCount(openRefunds.length)
+      setWorkshops(await api.list())
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Không tải được danh sách workshop.')
     }
@@ -127,7 +118,9 @@ export function QuanLyWorkshopPage() {
       const result = await api.cancel(cancelTarget.id, cancelReason.trim())
       showToast(
         'success',
-        `Đã hủy workshop. Gửi email báo hủy: ${result.notifiedCount} người; cần hoàn tiền: ${result.refundCount} người.`,
+        result.paidCount > 0
+          ? `Đã hủy workshop và gửi email báo hủy cho ${result.notifiedCount} người (${result.paidCount} người đã thanh toán được hướng dẫn liên hệ hoàn tiền).`
+          : `Đã hủy workshop và gửi email báo hủy cho ${result.notifiedCount} người.`,
       )
       setCancelTarget(null)
       setCancelReason('')
@@ -190,39 +183,6 @@ export function QuanLyWorkshopPage() {
             </div>
           </div>
 
-          {/* Tabs */}
-          <div className="mt-6 flex gap-6 border-b border-slate-200">
-            {([
-              ['workshops', 'Danh sách workshop'],
-              ['refunds', 'Hoàn tiền'],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setTab(value)}
-                className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-[13px] font-semibold transition-colors duration-150 cursor-pointer ${
-                  tab === value ? 'border-brand-600 text-ink-900' : 'border-transparent text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                {label}
-                {value === 'refunds' && openRefundCount > 0 && (
-                  <span
-                    className="flex size-4 items-center justify-center rounded-full bg-rose-600 text-[11px] font-black leading-none text-white shadow-[0_0_0_3px_rgba(225,29,72,0.15)]"
-                    title={`Có ${openRefundCount} yêu cầu hoàn tiền cần xử lý`}
-                    aria-label={`Có ${openRefundCount} yêu cầu hoàn tiền cần xử lý`}
-                  >
-                    !
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {tab === 'refunds' ? (
-            <div className="mt-5">
-              <WorkshopRefundsPanel api={api} onToast={showToast} onChanged={() => void load()} />
-            </div>
-          ) : (
             <>
               {/* Thanh tìm kiếm và bộ lọc */}
               <section aria-label="Tìm kiếm và lọc workshop" className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -320,7 +280,7 @@ export function QuanLyWorkshopPage() {
                                   </p>
                                   {!workshop.zoomUrl && !isCancelled && !isPast && (
                                     <span className="mt-1 inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-px text-[10.5px] font-semibold text-amber-700">
-                                      Chưa có link Zoom
+                                      Chưa có link tham gia
                                     </span>
                                   )}
                                 </div>
@@ -407,7 +367,6 @@ export function QuanLyWorkshopPage() {
                 )}
               </div>
             </>
-          )}
         </main>
       </div>
 
@@ -439,9 +398,8 @@ export function QuanLyWorkshopPage() {
               </div>
             </div>
             <ul className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-ink-700">
-              <li>• Người đăng ký miễn phí sẽ nhận email báo hủy.</li>
-              <li>• Người đã thanh toán chuyển sang <strong>“Chờ hoàn tiền”</strong> và nhận email để nhập tài khoản ngân hàng.</li>
-              <li>• Đơn chưa thanh toán bị hủy; nếu khách vẫn chuyển khoản sau đó, hệ thống tự đưa vào danh sách hoàn tiền.</li>
+              <li>• Tất cả người đăng ký sẽ nhận email báo hủy.</li>
+              <li>• Người đã thanh toán được hướng dẫn liên hệ ban tổ chức (hotline/email) và gửi minh chứng thanh toán để được hoàn tiền.</li>
               <li>• Không thể hoàn tác thao tác này.</li>
             </ul>
             <p className="text-xs text-ink-500">

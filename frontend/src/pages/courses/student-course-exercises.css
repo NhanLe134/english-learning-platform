@@ -679,28 +679,43 @@
   font-weight: 500;
 }
 
+/* Ô trống nằm gọn trong dòng chữ: gạch chân mảnh, cao bằng chữ, tự dãn theo độ dài đáp án */
 .ex-fill-input {
   display: inline-block;
-  min-width: 140px;
-  max-width: 220px;
-  margin: 0 6px;
-  padding: 4px 12px;
-  border-radius: 10px;
-  border: 1.5px solid #D1D5DB;
-  background: #FFFFFF;
+  box-sizing: content-box;
+  min-width: 4ch;
+  max-width: 16ch;
+  height: 1.5em;
+  margin: 0 4px;
+  padding: 0 6px;
+  vertical-align: baseline;
+  border: none;
+  border-bottom: 1.5px solid #9CA3AF;
+  border-radius: 4px 4px 0 0;
+  background: #F3F4F6;
   color: #C8102E;
   font-family: inherit;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 0.95em;
+  font-weight: 600;
+  line-height: 1.5em;
   text-align: center;
   outline: none;
-  transition: all 0.2s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.ex-fill-input:focus,
+.ex-fill-input::placeholder {
+  color: #9CA3AF;
+  font-weight: 500;
+}
+
 .ex-fill-input.has-value {
-  border-color: #C8102E;
-  box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.1);
+  border-bottom-color: #C8102E;
+  background: #FEF1F2;
+}
+
+.ex-fill-input:focus {
+  border-bottom: 2px solid #C8102E;
+  background: #FFFFFF;
 }
 
 .ex-vocab-hint-area {

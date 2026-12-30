@@ -14,6 +14,7 @@ import { courseApi } from '../../courses/services/courseApi'
 import type { Course } from '../../courses/types'
 import { Sidebar } from '../../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../../quan_ly_nguoi_dung/components/TopHeader'
+import { isTeacherManagementArea } from '../../quan_ly_nguoi_dung/managementArea'
 import '../../quan_ly_nguoi_dung/quan_ly_nguoi_dung.css'
 import { btnPrimary, btnSecondary, chip, labelClass } from '../../quan_ly_workshop/ui'
 import { DriveAwareAudioPlayer } from '../components/DriveAwareAudioPlayer'
@@ -78,6 +79,11 @@ export function GradingPage() {
   const [courses, setCourses] = useState<Course[]>([])
   const [selectedCourseId, setSelectedCourseId] = useState(initialQuery.courseId)
   const [exercises, setExercises] = useState<CourseExerciseSummary[]>([])
+  // Khóa học mà danh sách `exercises` hiện tại thuộc về (tránh dùng danh sách cũ khi vừa đổi khóa)
+  const [exercisesCourseId, setExercisesCourseId] = useState('')
+  const [courseRows, setCourseRows] = useState<CourseExerciseStatsRow[]>([])
+  // Khóa học mà `courseRows` đang mô tả; khác khóa đang chọn nghĩa là đang tải
+  const [courseRowsCourseId, setCourseRowsCourseId] = useState('')
   const [selectedExerciseId, setSelectedExerciseId] = useState(initialQuery.exerciseId)
   const [overview, setOverview] = useState<ExerciseGradingOverview | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | StudentExerciseStatus>('all')
@@ -138,7 +144,8 @@ export function GradingPage() {
           category: '',
         },
         accessToken,
-        refreshToken
+        refreshToken,
+        isTeacherManagementArea() ? 'teacher' : 'admin'
       )
       .then((res) => {
         setCourses(res.courses)
@@ -160,12 +167,17 @@ export function GradingPage() {
           (ex) => (ex.speaking_count ?? 0) > 0 || (ex.writing_count ?? 0) > 0
         )
         setExercises(manualList)
+        setExercisesCourseId(selectedCourseId)
+        // Mặc định xem cả khóa ("Tất cả bài tập"); giữ bài đang chọn nếu vẫn thuộc khóa này
         setSelectedExerciseId((prev) => {
           if (prev && manualList.some((ex) => ex.id === prev)) return prev
-          return manualList[0]?.id ?? ''
+          return ''
         })
       })
-      .catch(() => setExercises([]))
+      .catch(() => {
+        setExercises([])
+        setExercisesCourseId(selectedCourseId)
+      })
   }, [accessToken, refreshToken, selectedCourseId])
 
   const loadOverview = useCallback(async () => {
@@ -196,6 +208,52 @@ export function GradingPage() {
   useEffect(() => {
     void loadOverview()
   }, [loadOverview])
+
+  // Thống kê cả khóa: lấy số liệu từng bài tập cần chấm tay của khóa đang chọn
+  useEffect(() => {
+    if (
+      activeTab !== 'stats' ||
+      !accessToken ||
+      !selectedCourseId ||
+      selectedExerciseId ||
+      exercisesCourseId !== selectedCourseId
+    ) {
+      return
+    }
+    let cancelled = false
+    void Promise.allSettled(
+      exercises.map((ex) =>
+        gradingApi.getOverview(selectedCourseId, ex.id, accessToken, refreshToken)
+      )
+    ).then((results) => {
+      if (cancelled) return
+      setCourseRows(
+        exercises.map((ex, index) => {
+          const result = results[index]
+          return {
+            exercise: ex,
+            stats: result?.status === 'fulfilled' ? result.value.stats : null,
+          }
+        })
+      )
+      setCourseRowsCourseId(selectedCourseId)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    activeTab,
+    accessToken,
+    refreshToken,
+    selectedCourseId,
+    selectedExerciseId,
+    exercises,
+    exercisesCourseId,
+  ])
+
+  const courseSummary = useMemo(() => summarizeCourseRows(courseRows), [courseRows])
+  const courseRowsLoading =
+    exercisesCourseId !== selectedCourseId || courseRowsCourseId !== selectedCourseId
 
   const filteredStudents = useMemo(() => {
     if (!overview) return []
@@ -604,17 +662,102 @@ export function GradingPage() {
                 {exercises.length === 0 ? (
                   <option value="">Khóa học chưa có bài tập cần chấm</option>
                 ) : (
-                  exercises.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.title}
-                    </option>
-                  ))
+                  <>
+                    <option value="">Tất cả bài tập</option>
+                    {exercises.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title}
+                      </option>
+                    ))}
+                  </>
                 )}
               </select>
             </div>
           </div>
 
-          {loading ? (
+          {!selectedExerciseId ? (
+            exercises.length === 0 ? null : courseRowsLoading ? (
+              <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
+                <LoaderCircle className="size-4 animate-spin" />
+                Đang tải thống kê khóa học…
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <StatCard label="Tổng học viên" value={String(courseSummary.totalStudents)} />
+                  <StatCard label="Bài tập" value={String(courseRows.length)} />
+                  <StatCard
+                    label="Đang chờ chấm"
+                    value={String(courseSummary.pendingReview)}
+                    tone="text-amber-700"
+                  />
+                  <StatCard
+                    label="Điểm trung bình"
+                    value={courseSummary.averageScore !== null ? String(courseSummary.averageScore) : '—'}
+                    tone="text-emerald-700"
+                  />
+                  <StatCard
+                    label="Tỷ lệ hoàn thành"
+                    value={courseSummary.completionRate !== null ? `${courseSummary.completionRate}%` : '—'}
+                    tone="text-brand-600"
+                  />
+                </div>
+
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left text-sm">
+                    <thead className={tableHeadClass}>
+                      <tr>
+                        <th className="px-4 py-3">Bài tập</th>
+                        <th className="px-4 py-3">Đã nộp</th>
+                        <th className="px-4 py-3">Đang chờ chấm</th>
+                        <th className="px-4 py-3">Điểm TB</th>
+                        <th className="px-4 py-3">Hoàn thành</th>
+                        <th className="px-4 py-3 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className={tableBodyClass}>
+                      {courseRows.map(({ exercise, stats }) => (
+                        <tr
+                          key={exercise.id}
+                          onClick={() => setSelectedExerciseId(exercise.id)}
+                          className="cursor-pointer hover:bg-slate-50"
+                        >
+                          <td className="px-4 py-3 font-bold text-ink-900">{exercise.title}</td>
+                          {stats ? (
+                            <>
+                              <td className="px-4 py-3">
+                                {stats.submitted_count}/{stats.total_students}
+                              </td>
+                              <td className="px-4 py-3">
+                                {stats.pending_review_count > 0 ? (
+                                  <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                                    {stats.pending_review_count}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">0</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 font-bold">
+                                {stats.average_score !== null ? stats.average_score : '—'}
+                              </td>
+                              <td className="px-4 py-3">{stats.completion_rate}%</td>
+                            </>
+                          ) : (
+                            <td colSpan={4} className="px-4 py-3 text-xs text-rose-600">
+                              Không tải được số liệu bài này
+                            </td>
+                          )}
+                          <td className="px-4 py-3 text-right">
+                            <span className="text-xs font-bold text-brand-600">Xem chi tiết ›</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )
+          ) : loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
               <LoaderCircle className="size-4 animate-spin" />
               Đang tải dữ liệu thống kê…
@@ -892,6 +1035,30 @@ export function GradingPage() {
       )}
     </div>
   )
+}
+
+interface CourseExerciseStatsRow {
+  exercise: CourseExerciseSummary
+  stats: ExerciseGradingOverview['stats'] | null
+}
+
+/** Số liệu tổng của cả khóa, gộp từ thống kê từng bài tập */
+function summarizeCourseRows(rows: CourseExerciseStatsRow[]) {
+  const loaded = rows.flatMap((row) => (row.stats ? [row.stats] : []))
+  const scores = loaded.flatMap((s) => (s.average_score !== null ? [s.average_score] : []))
+  const average = (values: number[]) =>
+    values.length > 0
+      ? Math.round((values.reduce((acc, v) => acc + v, 0) / values.length) * 100) / 100
+      : null
+  return {
+    totalStudents: loaded.reduce((acc, s) => Math.max(acc, s.total_students), 0),
+    pendingReview: loaded.reduce((acc, s) => acc + s.pending_review_count, 0),
+    averageScore: average(scores),
+    completionRate: (() => {
+      const rate = average(loaded.map((s) => s.completion_rate))
+      return rate === null ? null : Math.round(rate)
+    })(),
+  }
 }
 
 function StatCard({

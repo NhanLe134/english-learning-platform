@@ -72,6 +72,7 @@ export const UserTable: React.FC<UserTableProps> = ({ users, loading, onActionCl
               const open = isUserOpen(user.status)
               const role = ROLE_BADGE[user.role] ?? ROLE_BADGE.STUDENT
               const awaitingFirstPurchase = user.role === 'STUDENT' && user.status === 'pending'
+              const awaitingFirstLogin = user.role === 'TEACHER' && user.status === 'pending'
 
               return (
                 <tr key={user.id} className={`transition-colors hover:bg-slate-50/70 ${open ? '' : 'bg-slate-50/40'}`}>
@@ -103,6 +104,13 @@ export const UserTable: React.FC<UserTableProps> = ({ users, loading, onActionCl
                             title="Học viên sẽ đăng nhập được sau khi thanh toán khoá học đầu tiên"
                           >
                             Chưa mua khoá học
+                          </span>
+                        ) : awaitingFirstLogin ? (
+                          <span
+                            className="text-[11px] text-ink-400"
+                            title="Giảng viên chưa đăng nhập lần đầu và đổi mật khẩu được cấp"
+                          >
+                            Chưa đăng nhập lần đầu
                           </span>
                         ) : user.nickname ? (
                           <span className="block truncate text-[11px] text-ink-400">@{user.nickname}</span>

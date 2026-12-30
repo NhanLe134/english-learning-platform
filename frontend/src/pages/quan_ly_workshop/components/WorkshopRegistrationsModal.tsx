@@ -37,7 +37,7 @@ export function WorkshopRegistrationsModal({ api, workshop, onClose, onToast }: 
     setResending(registration.id)
     try {
       await api.resendZoomEmail(registration.id)
-      onToast('success', `Đã gửi lại email link Zoom tới ${registration.email}.`)
+      onToast('success', `Đã gửi lại email link tham gia workshop tới ${registration.email}.`)
     } catch (resendError) {
       onToast('error', resendError instanceof Error ? resendError.message : 'Không gửi lại được email.')
     } finally {
@@ -48,23 +48,6 @@ export function WorkshopRegistrationsModal({ api, workshop, onClose, onToast }: 
   const visible = (items ?? []).filter(
     (item) => showInactive || item.status !== 'cancelled',
   )
-
-  function exportCsv() {
-    const header = ['Họ tên', 'Email', 'Số điện thoại', 'Trạng thái', 'Số tiền', 'Đăng ký lúc', 'Thanh toán lúc']
-    const rows = visible.map((r) => [
-      r.fullName, r.email, r.phoneNumber ?? '', REGISTRATION_STATUS_LABEL[r.status],
-      String(r.amount), formatDateTime(r.registeredAt), formatDateTime(r.paidAt),
-    ])
-    const csv = [header, ...rows]
-      .map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
-      .join('\n')
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `workshop-${workshop.id.slice(0, 8)}-dang-ky.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-  }
 
   return (
     <div className={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="ws-reg-title">
@@ -84,9 +67,6 @@ export function WorkshopRegistrationsModal({ api, workshop, onClose, onToast }: 
             <input type="checkbox" className="accent-brand-600" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
             Hiện cả đăng ký đã hủy
           </label>
-          <button type="button" onClick={exportCsv} disabled={visible.length === 0} className={btnSecondary}>
-            Xuất CSV
-          </button>
         </div>
 
         <div className="flex-1 overflow-auto px-6 pb-6">

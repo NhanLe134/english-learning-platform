@@ -1,5 +1,5 @@
 import { createSupabaseClient } from '../../config/supabase.js'
-import { layNgayHomNayVN, layNgayMaiVN } from './thoi-gian-vn.js'
+import { chuanHoaGio, layGioHienTaiVN, layNgayHomNayVN, layNgaySauVN } from './thoi-gian-vn.js'
 import type {
   TuVungHangNgay,
   LichDangTuVung,
@@ -21,6 +21,15 @@ function suyRaTrangThai(ngayPhatHanh: string, trangThaiDb: string): TrangThaiLic
   if (ngayPhatHanh < homNay) return 'da_qua'
   if (ngayPhatHanh === homNay) return 'dang_hoat_dong'
   return 'cho_phat_hanh'
+}
+
+/** Số thẻ ôn tối đa hiển thị mỗi lần; các từ còn lại vẫn nằm trong hàng ôn cho những lần sau */
+export const SO_THE_ON_TOI_DA_MOI_LAN = 10
+
+/** Số ngày chờ trước khi ôn lại, theo mức ghi nhớ */
+const SO_NGAY_CHO_ON_LAI: Record<Exclude<MucDoGhiNho, 'da_thuoc'>, number> = {
+  chua_thuoc: 1,
+  tam_thuoc: 3,
 }
 
 export class DailyWordRepository {
@@ -73,6 +82,41 @@ export class DailyWordRepository {
     } catch (err) {
       console.warn('Exception khi truy vấn Supabase:', err)
       return []
+    }
+  }
+
+  /**
+   * Từ đang hiển thị cho học viên: từ gần nhất ĐÃ phát hành, theo giờ Việt Nam.
+   * - Bỏ qua lịch trong tương lai và lịch "Tạm dừng".
+   * - Từ của hôm nay chỉ tính là đã phát hành từ "Giờ phát" (gio_phat_hanh) trở đi;
+   *   trước giờ đó học viên vẫn thấy từ của ngày phát hành gần nhất trước đó.
+   */
+  async layTuDaPhatHanhGanNhat(): Promise<LichDangTuVung | null> {
+    try {
+      const client = this.getClient()
+      const homNay = layNgayHomNayVN()
+      const gioHienTai = layGioHienTaiVN()
+      // Mỗi ngày tối đa 1 lịch, nên 2 dòng gần nhất là đủ: hôm nay (có thể chưa tới giờ)
+      // và ngày phát hành trước đó.
+      const { data, error } = await client
+        .from('lich_dang_tu_vung')
+        .select('ngay_phat_hanh, gio_phat_hanh')
+        .lte('ngay_phat_hanh', homNay)
+        .neq('trang_thai', 'tam_dung')
+        .order('ngay_phat_hanh', { ascending: false })
+        .limit(2)
+
+      if (error || !data) return null
+
+      const daPhatHanh = data.find((row: { ngay_phat_hanh: string; gio_phat_hanh: string | null }) => {
+        if (row.ngay_phat_hanh < homNay) return true
+        const gioPhat = chuanHoaGio(row.gio_phat_hanh) ?? '00:00:00'
+        return gioPhat <= gioHienTai
+      })
+
+      return daPhatHanh ? this.layChiTietTheoNgay(daPhatHanh.ngay_phat_hanh) : null
+    } catch {
+      return null
     }
   }
 
@@ -344,12 +388,11 @@ export class DailyWordRepository {
     }
 
     // Quy tắc lặp lại ngắt quãng:
-    // Chưa thuộc -> vị trí thứ 3
-    // Tạm thuộc -> vị trí thứ 7
-    const viTri = mucDoGhiNho === 'chua_thuoc' ? 3 : 7
-
-    // Ngày ôn tập tiếp theo: ngày mai theo giờ Việt Nam
-    const ngayOnTap = layNgayMaiVN()
+    // Chưa thuộc -> ôn lại sau 1 ngày, Tạm thuộc -> ôn lại sau 3 ngày (giờ Việt Nam).
+    // vi_tri_hang_doi là độ ưu tiên khi cùng ngày đến hạn: Chưa thuộc (1) trước Tạm thuộc (2).
+    const soNgayChoOnLai = SO_NGAY_CHO_ON_LAI[mucDoGhiNho]
+    const viTri = mucDoGhiNho === 'chua_thuoc' ? 1 : 2
+    const ngayOnTap = layNgaySauVN(soNgayChoOnLai)
 
     await client
       .from('hang_doi_on_tap_tu_vung')
@@ -368,7 +411,7 @@ export class DailyWordRepository {
     return {
       thanh_cong: true,
       vi_tri_hang_doi: viTri,
-      message: `Đã xếp từ vào hàng đợi ôn tập ở vị trí thứ ${viTri}`,
+      message: `Sẽ ôn lại từ này sau ${soNgayChoOnLai} ngày (ngày ${ngayOnTap})`,
     }
   }
 
@@ -388,7 +431,14 @@ export class DailyWordRepository {
           tu_vung:tu_vung_hang_ngay (*)
         `)
         .eq('hoc_vien_id', hocVienId)
+        // Chỉ lấy các từ đã đến ngày ôn (theo giờ Việt Nam)
+        .lte('ngay_on_tap_tiep_theo', layNgayHomNayVN())
+        // Từ chờ lâu nhất trước; cùng ngày đến hạn thì Chưa thuộc trước Tạm thuộc,
+        // rồi đến từ được chấm sớm hơn
+        .order('ngay_on_tap_tiep_theo', { ascending: true })
         .order('vi_tri_hang_doi', { ascending: true })
+        .order('ngay_cap_nhat', { ascending: true })
+        .limit(SO_THE_ON_TOI_DA_MOI_LAN)
 
       if (error || !data) return []
 

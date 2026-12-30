@@ -384,7 +384,7 @@ export function createAdminWorkshopApi(accessToken: string | null, refresh: Refr
     setRegistrationOpen: (id: string, open: boolean) =>
       call<AdminWorkshop>(`/workshops/${id}/registration`, json('PATCH', { open })),
     cancel: (id: string, reason: string) =>
-      call<{ refundCount: number; notifiedCount: number }>(`/workshops/${id}/cancel`, json('POST', { reason })),
+      call<{ paidCount: number; notifiedCount: number }>(`/workshops/${id}/cancel`, json('POST', { reason })),
     remove: (id: string) => call<void>(`/workshops/${id}`, { method: 'DELETE' }),
     registrations: (id: string) => call<AdminRegistration[]>(`/workshops/${id}/registrations`),
     resendZoomEmail: (registrationId: string) =>

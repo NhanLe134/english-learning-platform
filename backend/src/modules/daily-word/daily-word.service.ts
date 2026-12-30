@@ -1,5 +1,4 @@
 import { dailyWordRepository, DailyWordRepository } from './daily-word.repository.js'
-import { layNgayHomNayVN } from './thoi-gian-vn.js'
 import type {
   LichDangTuVung,
   ThongKeLichThang,
@@ -203,42 +202,10 @@ export class DailyWordService {
    * Lấy từ vựng Daily Word phát hành ngày hôm nay (hoặc từ gần nhất)
    */
   async layTuVungHomNay(): Promise<LichDangTuVung | null> {
-    // "Hôm nay" theo giờ Việt Nam (UTC+7) — trước đây dùng UTC khiến popup
-    // hiện từ của hôm qua trong khung 00:00–07:00 sáng giờ VN
-    const todayStr = layNgayHomNayVN()
-    const item = await this.repo.layChiTietTheoNgay(todayStr)
-    if (item) return item
-
-    try {
-      const client = (this.repo as any).getClient()
-      const { data } = await client
-        .from('lich_dang_tu_vung')
-        .select(`
-          id,
-          tu_vung_id,
-          ngay_phat_hanh,
-          gio_phat_hanh,
-          trang_thai,
-          nguon_du_lieu,
-          ten_tep_nguon,
-          da_gui_thong_bao,
-          thoi_gian_gui_thong_bao,
-          tu_vung:tu_vung_hang_ngay (*)
-        `)
-        .order('ngay_phat_hanh', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-      if (data) {
-        return {
-          ...data,
-          tu_vung: Array.isArray(data.tu_vung) ? data.tu_vung[0] : data.tu_vung,
-        }
-      }
-    } catch {
-      // Bỏ qua nếu có lỗi
-    }
-    return null
+    // Từ hiển thị cho học viên = từ gần nhất ĐÃ phát hành theo giờ Việt Nam:
+    // không bao giờ lấy lịch tương lai, bỏ qua lịch "Tạm dừng", và từ của hôm nay
+    // chỉ hiện từ "Giờ phát" trở đi (trước giờ đó vẫn là từ của lần phát hành trước).
+    return this.repo.layTuDaPhatHanhGanNhat()
   }
 
   async taoTuVungThuCong(payload: YeuCauTaoTuVungVaLich): Promise<LichDangTuVung> {

@@ -60,7 +60,7 @@ export function WorkshopsPage() {
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-ink-700 sm:text-lg">
               Tham gia các buổi workshop định kỳ cùng giảng viên bản xứ và chuyên gia 8.5+ IELTS.
-              Giải quyết triệt để rào cản phản xạ, chỉnh khẩu hình và luyện tập trực tiếp trên Zoom.
+              Giải quyết triệt để rào cản phản xạ, chỉnh khẩu hình và luyện tập trực tiếp qua phòng học trực tuyến.
             </p>
 
             {/* Thống kê nhanh */}
@@ -170,7 +170,7 @@ export function WorkshopsPage() {
                 </span>
                 <h3 className="mt-4 text-base font-bold text-ink-900">Tương tác trực tiếp</h3>
                 <p className="mt-2 text-sm text-ink-500 leading-relaxed">
-                  Các buổi workshop được thiết kế để học viên đặt câu hỏi và thực hành cùng diễn giả ngay trong phòng Zoom.
+                  Các buổi workshop được thiết kế để học viên đặt câu hỏi và thực hành cùng diễn giả ngay trong phòng học trực tuyến.
                 </p>
               </div>
 

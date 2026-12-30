@@ -23,6 +23,7 @@ import type {
   CourseExerciseSummary,
   SaveCourseExerciseInput,
 } from './types'
+import { isTeacherManagementArea, managementPath } from '../quan_ly_nguoi_dung/managementArea'
 
 const LEVEL_LABELS: Record<string, string> = {
   beginner: 'Cơ bản',
@@ -115,7 +116,8 @@ export function QuanLyBaiTapPage() {
             limit: 100,
           },
           accessToken,
-          refreshAccessToken
+          refreshAccessToken,
+          isTeacherManagementArea() ? 'teacher' : 'admin'
         )
         setCourseListFallback(courseResult.courses)
         setExercises([])
@@ -200,7 +202,7 @@ export function QuanLyBaiTapPage() {
 
   const navigateAdmin = (tab: string) => {
     if (tab === 'quan_ly_nguoi_dung') window.location.assign('/admin/users')
-    if (tab === 'khoa_hoc_bai_tap') window.location.assign('/admin/courses')
+    if (tab === 'khoa_hoc_bai_tap') window.location.assign(managementPath('/admin/courses'))
     if (tab === 'thanh_toan') window.location.assign('/admin/payments')
   }
 
@@ -223,7 +225,7 @@ export function QuanLyBaiTapPage() {
       <div className="user-management-main-wrapper">
         <TopHeader
           breadcrumb={[
-            { label: 'Quản lý khóa học', href: '/admin/courses' },
+            { label: 'Quản lý khóa học', href: managementPath('/admin/courses') },
             { label: 'Quản lý bài tập' },
           ]}
         />
@@ -240,7 +242,7 @@ export function QuanLyBaiTapPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => window.location.assign('/admin/courses')}
+                  onClick={() => window.location.assign(managementPath('/admin/courses'))}
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-ink-800 hover:bg-slate-50 cursor-pointer"
                 >
                   <ArrowLeft size={14} />
@@ -263,7 +265,7 @@ export function QuanLyBaiTapPage() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => window.location.assign(`/admin/exercises?courseId=${item.id}`)}
+                      onClick={() => window.location.assign(managementPath(`/admin/exercises?courseId=${item.id}`))}
                       className="flex flex-col items-start gap-2 rounded-xl border border-slate-200 bg-white p-5 text-left transition-all hover:border-brand-300 hover:shadow-sm cursor-pointer"
                     >
                       <div className="flex items-center gap-2">

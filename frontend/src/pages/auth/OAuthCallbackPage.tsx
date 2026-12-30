@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import { authApi, getErrorMessage } from './auth-api'
-import { useAuth } from './auth-context'
+import { getTeacherLandingPath, useAuth } from './auth-context'
 import { sepayApi } from '../checkout/sepayApi'
 import { translateErrorMessageToVietnamese } from './vietnamese-messages'
 
@@ -57,7 +57,7 @@ export function OAuthCallbackPage() {
             appSession.user.role === 'ADMIN'
               ? '/admin/dashboard'
               : appSession.user.role === 'TEACHER'
-                ? '/teacher/dashboard'
+                ? getTeacherLandingPath(appSession.user.status)
                 : '/my-courses'
           )
           return
@@ -102,7 +102,7 @@ export function OAuthCallbackPage() {
         if (appSession.user.role === 'ADMIN') {
           window.location.replace('/admin/dashboard')
         } else if (appSession.user.role === 'TEACHER') {
-          window.location.replace('/teacher/dashboard')
+          window.location.replace(getTeacherLandingPath(appSession.user.status))
         } else {
           window.location.replace('/my-courses')
         }

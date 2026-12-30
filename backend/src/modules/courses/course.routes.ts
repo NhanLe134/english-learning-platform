@@ -17,6 +17,11 @@ coursesRouter.get('/', (request, response, next) =>
   courseController.getSelectedCourses(request, response, next)
 )
 
+// Khóa học được phân công cho giảng viên đang đăng nhập
+coursesRouter.get('/teacher', authenticate, authorize('TEACHER'), (request, response, next) =>
+  courseController.listTeacherCourses(request, response, next)
+)
+
 coursesRouter.use('/admin', authenticate, authorize('ADMIN'))
 coursesRouter.get('/admin/categories', (request, response, next) =>
   courseController.getCategories(request, response, next)

@@ -17,6 +17,8 @@ export interface ExerciseSection {
   title?: string
   audio_url?: string
   reading_passage?: string
+  /** Số câu hỏi tự do đứng trước phần này; không có = 0 (đầu bài, dữ liệu cũ). */
+  position?: number
 }
 
 export interface MultipleChoiceQuestion {
@@ -229,6 +231,7 @@ export interface SaveCourseExerciseInput {
   due_date: string | null
   audio_url?: string | null
   reading_passage?: string | null
+  sections?: ExerciseSection[]
   max_score: number
   status: ExerciseStatus
   questions: ExerciseQuestionInput[]

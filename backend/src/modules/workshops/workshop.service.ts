@@ -174,8 +174,8 @@ export function parseWorkshopInput(body: unknown): WorkshopInput {
     endTime,
     price,
     maxParticipants,
-    zoomUrl: optionalHttpsUrl(input, 'zoomUrl', 'Link Zoom'),
-    zoomPasscode: optionalText(input, 'zoomPasscode', 50, 'Mật khẩu Zoom'),
+    zoomUrl: optionalHttpsUrl(input, 'zoomUrl', 'Link tham gia workshop'),
+    zoomPasscode: optionalText(input, 'zoomPasscode', 50, 'Mật khẩu phòng'),
     registrationOpen: input.registrationOpen === undefined ? true : input.registrationOpen === true,
   }
 }
@@ -633,7 +633,7 @@ export class WorkshopService {
     return this.toAdminItem(updated, counts.get(updated.id))
   }
 
-  async adminCancelWorkshop(id: string, body: unknown): Promise<{ refundCount: number; notifiedCount: number }> {
+  async adminCancelWorkshop(id: string, body: unknown): Promise<{ paidCount: number; notifiedCount: number }> {
     this.assertConfigured()
     const reason = optionalText((body && typeof body === 'object' ? body : {}) as Body, 'reason', 1000, 'Lý do hủy')
     const workshop = await this.loadWorkshopOrThrow(id)

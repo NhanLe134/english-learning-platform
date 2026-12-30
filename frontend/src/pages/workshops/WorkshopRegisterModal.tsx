@@ -310,7 +310,7 @@ export function WorkshopRegisterModal({ workshop, onClose, onRegistered }: Works
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-700" htmlFor="ws-email">
-                Email (link Zoom sẽ được gửi tới đây)
+                Email (link tham gia workshop sẽ được gửi tới đây)
               </label>
               <input
                 id="ws-email"
@@ -414,7 +414,7 @@ export function WorkshopRegisterModal({ workshop, onClose, onRegistered }: Works
                 <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
                 <p className="mt-2 text-base font-bold text-emerald-800">Đăng ký thành công!</p>
                 <p className="mt-1 text-sm text-emerald-700">
-                  Link phòng Zoom đã được gửi tới <strong>{registeredEmail}</strong>. Nếu không thấy, hãy kiểm tra thư mục Spam/Quảng cáo.
+                  Link tham gia workshop đã được gửi tới <strong>{registeredEmail}</strong>. Nếu không thấy, hãy kiểm tra thư mục Spam/Quảng cáo.
                 </p>
               </div>
             )}
@@ -516,7 +516,7 @@ export function WorkshopRegisterModal({ workshop, onClose, onRegistered }: Works
               <div className="rounded-xl bg-gray-50 p-5 text-center text-sm text-ink-700">
                 <p className="font-bold text-ink-900">Đã hết thời gian giữ chỗ</p>
                 <p className="mt-1">
-                  Nếu bạn đã chuyển khoản, hệ thống vẫn sẽ ghi nhận: còn chỗ thì bạn được xác nhận và nhận link Zoom qua email,
+                  Nếu bạn đã chuyển khoản, hệ thống vẫn sẽ ghi nhận: còn chỗ thì bạn được xác nhận và nhận link tham gia qua email,
                   hết chỗ thì bạn sẽ nhận email hướng dẫn hoàn tiền. Nếu chưa chuyển khoản, bạn có thể đăng ký lại.
                 </p>
               </div>
