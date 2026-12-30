@@ -1,3 +1,4 @@
+import { useTeachingCourse } from '../courses/useTeachingCourse'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -63,11 +64,15 @@ function statusBadge(status: CourseExerciseSummary['status']) {
  * Route: /admin/exercises?courseId=<id> — mở từ nút "Quản lý N bài tập" trên thẻ khóa học.
  */
 export function QuanLyBaiTapPage() {
-  const { accessToken, refreshSession } = useAuth()
+  const { accessToken, refreshSession, user } = useAuth()
+  const isTeacher = user?.role === 'TEACHER'
   const courseId = readCourseId()
+  const teachingCourse = useTeachingCourse(courseId)
 
+  const [search, setSearch] = useState('')
   const [courseListFallback, setCourseListFallback] = useState<Course[]>([])
   const [exercises, setExercises] = useState<CourseExerciseSummary[]>([])
+  const filteredExercises = exercises.filter(item => item.title.toLowerCase().includes(search.trim().toLowerCase()))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -292,7 +297,7 @@ export function QuanLyBaiTapPage() {
               <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
                 <div className="flex min-w-0 flex-col gap-2">
                   <h1 className="text-2xl font-bold leading-8 text-ink-900">
-                    Quản lý Bài tập khóa học
+                    {teachingCourse?.title ?? 'Quản lý bài tập khóa học'}
                   </h1>
                   <span className="flex items-center gap-1.5 text-xs text-ink-500">
                     <ClipboardList size={13} className="text-ink-400" />
@@ -329,7 +334,7 @@ export function QuanLyBaiTapPage() {
                   <LoaderCircle size={16} className="animate-spin" />
                   Đang tải danh sách bài tập…
                 </div>
-              ) : exercises.length === 0 ? (
+              ) : loadError ? null : exercises.length === 0 ? (
                 <section
                   aria-label="Danh sách bài tập"
                   className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white text-center"
@@ -354,7 +359,11 @@ export function QuanLyBaiTapPage() {
                 </section>
               ) : (
                 <div className="space-y-3">
-                  {exercises.map((exercise) => {
+                  {isTeacher && <input type="search" aria-label="Tìm bài tập" placeholder="Tìm bài tập"
+                    value={search} onChange={event => setSearch(event.target.value)}
+                    className="w-full max-w-md rounded-xl border border-slate-200 px-4 py-3 text-sm" />}
+                  {!filteredExercises.length && <p>Không tìm thấy bài tập phù hợp.</p>}
+                  {filteredExercises.map((exercise) => {
                     const pill = statusBadge(exercise.status)
                     const isBusy = detailLoadingId === exercise.id
                     return (

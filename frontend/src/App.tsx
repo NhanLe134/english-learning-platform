@@ -31,6 +31,7 @@ import { QuanLyWorkshopPage } from './pages/quan_ly_workshop'
 import { DailyWordPage } from './pages/daily-word/DailyWordPage'
 // Popup Daily Word KHÔNG render toàn cục nữa — chỉ trong StudentCoursesPage (/my-courses)
 import { ContactPage } from './pages/contact/ContactPage'
+import { TeacherWorkspacePage } from './pages/courses/TeacherWorkspacePage'
 import { TeacherDashboardPage } from './pages/courses/TeacherDashboardPage'
 import { TeacherAccountActionPage } from './pages/auth/TeacherAccountActionPage'
 import { AuthProvider } from './pages/auth/AuthContext'
@@ -149,7 +150,8 @@ function AppRoutes() {
       } else if (isStudentArea) {
         window.location.replace('/login')
       } else if (isTeacherArea && !isTeacherPublicRoute) {
-        window.location.replace('/login')
+        const changedPassword = pathname === '/teacher/account' && window.history.state?.teacherPasswordChanged
+        window.location.replace(changedPassword ? '/teacher/login?passwordChanged=1' : '/login')
       } else if (isLegacyCourseListRoute) {
         window.location.replace(`/course${window.location.search}${window.location.hash}`)
       }
@@ -226,8 +228,15 @@ function AppRoutes() {
     case '/teacher/reset-password':
       page = <TeacherAccountActionPage mode="reset" />
       break
+    case '/teacher/lessons':
+    case '/teacher/exercises':
+      page = new URLSearchParams(window.location.search).get('courseId')
+        ? pathname === '/teacher/lessons' ? <QuanLyBaiGiangKhoaHocPage /> : <QuanLyBaiTapPage />
+        : <TeacherWorkspacePage />
+      break
+    case '/teacher/account':
     case '/teacher/dashboard':
-      page = <TeacherDashboardPage />
+      page = mustChangeTeacherPassword ? <TeacherDashboardPage /> : <TeacherWorkspacePage />
       break
     case '/teacher/forgot-password':
       page = <ForgotPasswordPage />
@@ -254,7 +263,6 @@ function AppRoutes() {
       page = <CourseManagementPage />
       break
     case '/admin/exercises':
-    case '/teacher/exercises':
       page = <QuanLyBaiTapPage />
       break
     case '/admin/exercises/new':
@@ -266,7 +274,6 @@ function AppRoutes() {
       page = <GradingPage />
       break
     case '/admin/lessons':
-    case '/teacher/lessons':
       // Quản lý bài giảng của một khóa học (?courseId=...)
       page = <QuanLyBaiGiangKhoaHocPage />
       break

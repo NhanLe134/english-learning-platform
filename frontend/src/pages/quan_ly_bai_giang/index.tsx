@@ -1,3 +1,4 @@
+import { useTeachingCourse } from '../courses/useTeachingCourse'
 import { useCallback, useEffect, useState } from 'react'
 import {
   BookOpen,
@@ -30,15 +31,18 @@ function readCourseId(): string {
  * Route: /admin/lessons?courseId=<id> — bấm từ nút "Quản lý N bài giảng" trên thẻ khóa học.
  */
 export function QuanLyBaiGiangKhoaHocPage() {
-  const { accessToken, refreshSession } = useAuth()
+  const { accessToken, refreshSession, user } = useAuth()
+  const isTeacher = user?.role === 'TEACHER'
   const courseId = readCourseId()
+  const teachingCourse = useTeachingCourse(courseId)
   const [topics, setTopics] = useState<LessonTopicItem[]>([])
-  const [course, setCourse] = useState<CourseReference | null>(null)
+  const [publicCourse, setCourse] = useState<CourseReference | null>(null)
+  const course = isTeacher ? teachingCourse : publicCourse
   const [loading, setLoading] = useState(Boolean(courseId))
   const [loadError, setLoadError] = useState<string | null>(
     courseId ? null : 'Không xác định được khóa học — thiếu courseId trên địa chỉ trang.'
   )
-  const [preview, setPreview] = useState<{ topicTitle: string; lessonIndex: number } | null>(null)
+  const [preview, setPreview] = useState<{ topicId: string | null; lessonIndex: number } | null>(null)
 
   const loadTopics = useCallback(async () => {
     if (!courseId) return
@@ -64,7 +68,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
 
   // Lấy thông tin khóa (phân loại, trình độ) — chỉ khóa Công khai có qua catalog, lỗi thì bỏ qua
   useEffect(() => {
-    if (!courseId) return
+    if (!courseId || isTeacher) return
     let cancelled = false
     courseCatalogApi
       .get(courseId)
@@ -77,13 +81,18 @@ export function QuanLyBaiGiangKhoaHocPage() {
     return () => {
       cancelled = true
     }
-  }, [courseId])
+  }, [courseId, isTeacher])
 
   // Chủ đề không có bài giảng nào thì không hiển thị
-  const visibleTopics = topics.filter((topic) => topic.lessons.length > 0)
+  const [search, setSearch] = useState('')
+  const keyword = search.trim().toLocaleLowerCase('vi')
+  const visibleTopics = topics.map(topic => ({
+    ...topic, lessons: topic.lessons.filter(lesson =>
+      (topic.title + ' ' + lesson.title).toLocaleLowerCase('vi').includes(keyword)),
+  })).filter((topic) => topic.lessons.length > 0)
   const totalLessons = visibleTopics.reduce((sum, topic) => sum + topic.lessons.length, 0)
   const previewTopic = preview
-    ? (visibleTopics.find((topic) => topic.title === preview.topicTitle) ?? null)
+    ? (visibleTopics.find((topic) => topic.id === preview.topicId) ?? null)
     : null
   const previewLesson =
     previewTopic && preview ? previewTopic.lessons[preview.lessonIndex] ?? null : null
@@ -108,7 +117,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
         <main className="min-h-screen bg-white px-8 py-8">
           <div className="flex flex-col gap-8 pb-16">
             {/* Thanh tiêu đề + hành động */}
-            <div className="flex items-end justify-between gap-4 border-b border-slate-200 pb-6">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
               <div className="flex min-w-0 flex-col gap-2">
                 <h1 className="text-2xl font-bold leading-8 text-ink-900">Quản lý bài giảng</h1>
                 <div className="flex flex-wrap items-center gap-2">
@@ -143,7 +152,9 @@ export function QuanLyBaiGiangKhoaHocPage() {
               </button>
             </div>
 
-            {/* Tab Bài giảng */}
+            {isTeacher && <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+              placeholder="Tìm bài giảng hoặc chủ đề" aria-label="Tìm bài giảng hoặc chủ đề"
+              className="w-full max-w-md rounded-xl border border-slate-200 px-4 py-3 text-sm" />}
             <div className="flex items-center gap-2 border-b border-slate-200" role="tablist" aria-label="Danh sách bài giảng">
               <div
                 role="tab"
@@ -164,7 +175,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
                 <LoaderCircle size={16} className="animate-spin" />
                 Đang tải bài giảng…
               </div>
-            ) : visibleTopics.length > 0 ? (
+            ) : keyword && !visibleTopics.length ? <p>Không tìm thấy bài giảng phù hợp.</p> : visibleTopics.length > 0 ? (
               <div className="flex flex-col gap-6">
                 {visibleTopics.map((topic, topicIndex) => (
                   <section
@@ -197,7 +208,7 @@ export function QuanLyBaiGiangKhoaHocPage() {
                           <li key={lesson.id}>
                             <button
                               type="button"
-                              onClick={() => setPreview({ topicTitle: topic.title, lessonIndex })}
+                              onClick={() => setPreview({ topicId: topic.id, lessonIndex })}
                               className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-slate-50 cursor-pointer"
                               title={`Xem trước bài giảng "${lesson.title}"`}
                             >

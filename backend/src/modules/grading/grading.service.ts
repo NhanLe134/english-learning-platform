@@ -220,10 +220,10 @@ export class GradingService {
       throw new GradingRequestError('Bạn không có quyền truy cập trang chấm bài.', 403)
     }
 
-    const allExercises = await this.repo.listExercisesWithCourse()
     // Giảng viên chỉ thấy bài của các khóa mình được phân công; admin thấy tất cả
     const assignedCourseIds =
       user.role === 'TEACHER' ? await this.repo.listAssignedCourseIds(user.id) : null
+    const allExercises = await this.repo.listExercisesWithCourse(assignedCourseIds ? [...assignedCourseIds] : undefined)
     const exercises = assignedCourseIds
       ? allExercises.filter((e) => assignedCourseIds.has(e.course_id))
       : allExercises
@@ -402,7 +402,10 @@ export class GradingService {
       throw new GradingRequestError('Không tìm thấy bài tập.', 404)
     }
     await this.assertAssignedToCourse(user, exercise.course_id)
-    const validIds = studentIds.filter((id) => UUID_PATTERN.test(id))
+    const enrolled = user.role === 'TEACHER'
+      ? new Set((await this.repo.listEnrolledStudents(exercise.course_id)).map(row => row.student_id))
+      : null
+    const validIds = studentIds.filter(id => UUID_PATTERN.test(id) && (!enrolled || enrolled.has(id)))
     if (validIds.length === 0) {
       throw new GradingRequestError('Vui lòng chọn ít nhất 1 học viên để gửi nhắc nhở.', 400)
     }

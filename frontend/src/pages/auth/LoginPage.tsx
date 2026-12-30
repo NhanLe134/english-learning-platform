@@ -5,7 +5,6 @@ import {
   EyeOff,
   LockKeyhole,
   Mail,
-  ShieldCheck,
 } from 'lucide-react'
 import { GoogleAuthButton, LoginVisual } from './AuthShared'
 import { SiteHeader } from '../../components/layout/SiteHeader'
@@ -43,8 +42,11 @@ export function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get(GOOGLE_OAUTH_ERROR_PARAM) !== GOOGLE_OAUTH_ACCESS_DENIED) return
-    params.delete(GOOGLE_OAUTH_ERROR_PARAM)
+    const denied = params.get(GOOGLE_OAUTH_ERROR_PARAM) === GOOGLE_OAUTH_ACCESS_DENIED
+    const changed = params.get('passwordReset') === 'changed'
+    if (!denied && !changed) return
+    if (denied) params.delete(GOOGLE_OAUTH_ERROR_PARAM)
+    if (changed) params.delete('passwordReset')
     const remainingSearch = params.toString()
     const cleanUrl = `${window.location.pathname}${remainingSearch ? `?${remainingSearch}` : ''}${window.location.hash}`
     try {
@@ -74,13 +76,14 @@ export function LoginPage() {
       return
     }
 
+    const loginPath = window.location.pathname
     const keepLoginPageAfterBack = () => {
       try {
         if (sessionStorage.getItem(LOGOUT_HISTORY_LOCK_KEY) !== '1') return
-        if (window.location.pathname !== '/login') {
-          window.history.replaceState(null, '', '/login')
+        if (window.location.pathname !== loginPath) {
+          window.history.replaceState(null, '', loginPath)
         }
-        window.history.pushState({ logoutHistoryLock: true }, '', '/login')
+        window.history.pushState({ logoutHistoryLock: true }, '', loginPath)
       } catch {
         // The logout and route guard still work if history state is unavailable.
       }
@@ -243,11 +246,6 @@ export function LoginPage() {
               Chưa có tài khoản? <a href="/course">Đăng ký ngay</a>
             </p>
 
-            <div className="login-security">
-              <span><LockKeyhole size={12} /> MÃ HÓA SSL 256-BIT</span>
-              <i aria-hidden="true">•</i>
-              <span><ShieldCheck size={13} /> BẢO MẬT HỌC THUẬT</span>
-            </div>
           </div>
         </section>
         </div>

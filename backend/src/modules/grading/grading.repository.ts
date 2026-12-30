@@ -131,14 +131,16 @@ export class GradingRepository {
   }
 
   /** Tất cả bài tập cấp khóa học kèm tên khóa học (cho hàng chờ chấm tổng hợp) */
-  async listExercisesWithCourse(): Promise<
+  async listExercisesWithCourse(courseIds?: string[]): Promise<
     Array<{ id: string; title: string; course_id: string; due_date: string | null; course_title: string }>
   > {
-    const { data, error } = await this.getClient()
+    if (courseIds?.length === 0) return []
+    const query = this.getClient()
       .from('exercises')
       .select('id, title, course_id, due_date, courses (title)')
       .is('lesson_id', null)
       .order('created_at', { ascending: false })
+    const { data, error } = await (courseIds ? query.in('course_id', courseIds) : query)
 
     if (error) {
       throw new Error(`Không thể tải danh sách bài tập: ${error.message}`, { cause: error })
@@ -298,6 +300,7 @@ export class GradingRepository {
     student_email: string
     student_name: string
     exercise_id: string
+    course_id: string
     exercise_title: string
     course_slug: string | null
   } | null> {
@@ -353,6 +356,7 @@ export class GradingRepository {
         (profile as { full_name?: string } | null)?.full_name ?? 'Học viên'
       ),
       exercise_id: String(attempt.exercise_id),
+      course_id: courseId ?? '',
       exercise_title: String((exercise as { title?: string } | null)?.title ?? 'Bài tập'),
       course_slug: courseSlug,
     }

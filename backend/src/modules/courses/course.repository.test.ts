@@ -24,6 +24,48 @@ function makeClient(responses: Record<string, { data: unknown; error: unknown }>
   return client as unknown as ReturnType<typeof createSupabaseClient>
 }
 
+describe('CourseRepository.assignedCourseIds', () => {
+  it('combines primary and shared assignments without duplicates', async () => {
+    const repo = new CourseRepository(() => makeClient({
+      courses: { data: [{ id: 'primary' }], error: null },
+      course_teachers: { data: [{ course_id: 'primary' }, { course_id: 'shared' }], error: null },
+    }))
+    assert.deepEqual(await repo.assignedCourseIds('teacher'), ['primary', 'shared'])
+  })
+
+  it('returns an empty course list without assignments', async () => {
+    const repo = new CourseRepository(() => makeClient({}))
+    assert.deepEqual(await repo.listTeachingCourses('teacher'), [])
+  })
+})
+
+describe('CourseRepository.findPublishedCourses', () => {
+  it('counts published lessons by course even when some or all have no topic', async () => {
+    const base = { price: '100', discounted_price: null, teacher: [], total_lessons: 99 }
+    const repository = new CourseRepository(() => makeClient({
+      courses: {
+        data: [
+          { ...base, id: 'ungrouped', topics: [], published_lessons: [{ count: 7 }] },
+          {
+            ...base, id: 'mixed', published_lessons: [{ count: 5 }],
+            topics: [
+              { id: 'visible', lessons: [{ count: 2 }] },
+              { id: 'empty', lessons: [{ count: 0 }] },
+            ],
+          },
+          { ...base, id: 'empty', topics: [], published_lessons: [{ count: 0 }] },
+        ],
+        error: null,
+      },
+    }))
+
+    const courses = await repository.findPublishedCourses()
+    assert.deepEqual(courses.map(course => course.total_lessons), [7, 5, 0])
+    assert.deepEqual(courses[1]?.topics, [{ id: 'visible', lessons: [] }])
+    assert.ok(courses.every(course => !('published_lessons' in course)))
+  })
+})
+
 describe('CourseRepository.findEnrolledCourses', () => {
   it('includes a paid order even when no enrollment row exists', async () => {
     const courseId = 'c0a80101-0000-4000-8000-000000000001'

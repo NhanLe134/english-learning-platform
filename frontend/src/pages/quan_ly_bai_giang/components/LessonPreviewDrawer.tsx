@@ -66,7 +66,8 @@ export function LessonPreviewDrawer({
   const [formError, setFormError] = useState<string | null>(null)
 
   // Quiz của bài giảng (admin/teacher được trả cả correct_index)
-  const { accessToken, refreshSession } = useAuth()
+  const { accessToken, refreshSession, user } = useAuth()
+  const fullPreview = user?.role === 'TEACHER' && !editing
   const [quiz, setQuiz] = useState<LessonQuiz | null>(null)
   const [quizLoading, setQuizLoading] = useState(true)
   const [quizSaving, setQuizSaving] = useState(false)
@@ -230,7 +231,7 @@ export function LessonPreviewDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={`Xem trước bài giảng ${lesson.title}`}
-        className="relative z-10 flex h-full w-full max-w-[760px] flex-col bg-white shadow-2xl"
+        className={`relative z-10 flex h-full w-full flex-col bg-white shadow-2xl ${fullPreview ? '' : 'max-w-[760px]'}`}
       >
         {/* Header */}
         <header className="flex items-center justify-between border-b border-slate-100 px-7 py-5">
@@ -252,7 +253,7 @@ export function LessonPreviewDrawer({
             aria-label="Đóng"
             onClick={onClose}
             disabled={saving}
-            className="flex size-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-ink-700 disabled:opacity-40 cursor-pointer"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-ink-700 disabled:opacity-40 cursor-pointer"
           >
             <X className="size-4" />
           </button>
@@ -260,7 +261,7 @@ export function LessonPreviewDrawer({
 
         {/* Nội dung */}
         {!editing ? (
-          <div className="flex-1 space-y-5 overflow-y-auto px-7 py-6">
+          <div className={fullPreview ? "min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-7" : "flex-1 space-y-5 overflow-y-auto px-7 py-6"}>
             {/* Trạng thái + thông tin nhanh */}
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -280,11 +281,13 @@ export function LessonPreviewDrawer({
 
             {/* Video nhúng */}
             {embedUrl ? (
-              <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+              <div className={`aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 ${fullPreview ? 'max-h-[max(50dvh,calc(100dvh-14rem))]' : ''}`}>
                 <iframe
                   src={embedUrl}
                   title={lesson.title}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow={fullPreview
+                    ? "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture 'none'"
+                    : 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'}
                   allowFullScreen
                   className="h-full w-full"
                 />
@@ -590,9 +593,9 @@ export function LessonPreviewDrawer({
         )}
 
         {/* Footer */}
-        <footer className="border-t border-slate-100 px-7 py-4">
+        <footer className={fullPreview ? "border-t border-slate-100 px-3 py-4 sm:px-7" : "border-t border-slate-100 px-7 py-4"}>
           {!editing ? (
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
