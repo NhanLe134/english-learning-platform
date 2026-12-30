@@ -243,6 +243,19 @@
   margin-bottom: 0;
 }
 
+.ex-deadline {
+  color: #9F1239;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ex-sheet-header .ex-deadline {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
 .ex-sheet-state {
   padding: 40px 16px;
   display: flex;

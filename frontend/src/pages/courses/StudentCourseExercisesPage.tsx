@@ -71,6 +71,19 @@ interface SidebarLessonSummary {
   progressPercent: number
 }
 
+const deadlineFormat = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric',
+})
+
+function ExerciseDeadline({ dueDate }: { dueDate?: string | null }) {
+  if (!dueDate || !Number.isFinite(Date.parse(dueDate))) return null
+  return (
+    <time dateTime={dueDate} className="ex-deadline">
+      Hạn nộp: {deadlineFormat.format(new Date(dueDate))}
+    </time>
+  )
+}
+
 function speakEnglishSample(text: string, onEnd?: () => void) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     onEnd?.()
@@ -808,7 +821,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   const [exerciseDetailsById, setExerciseDetailsById] = useState<
     Record<string, CourseExerciseSet>
   >({})
-  const [detailLoading, setDetailLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [activeExerciseId, setActiveExerciseId] = useState<string>('')
   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
@@ -820,7 +832,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     Record<string, GradedExerciseSummary | null>
   >({})
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
-  const hasHydratedDraft = useRef(false)
+  const [attempt, setAttempt] = useState<{ key: string; startedAt: number } | null>(null)
   const autoSubmitRef = useRef<() => void>(() => {})
 
   const refreshToken = useCallback(
@@ -865,7 +877,14 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   const [attemptHistory, setAttemptHistory] = useState<Record<string, StudentAttemptHistory>>({})
   const [historyDismissed, setHistoryDismissed] = useState<Record<string, boolean>>({})
   const historyRecord = activeExercise ? (attemptHistory[activeExercise.id] ?? null) : null
-  const isHistoryVisible = Boolean(historyRecord && !submission && !historyDismissed[activeExercise?.id ?? ''])
+  const attemptKey = activeExercise
+    ? `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}${historyRecord ? ':' + historyRecord.submitted_at : ''}`
+    : ''
+  const ready = Boolean(activeExercise && exerciseDetailsById[activeExercise.id] && attempt?.key === attemptKey)
+  const limitMinutes = activeExercise?.timeLimitMinutes ?? 0
+  const startedAt = ready && limitMinutes > 0 ? attempt?.startedAt ?? 0 : 0
+  const isHistoryVisible = Boolean(historyRecord && !submission && !startedAt && !historyDismissed[activeExercise?.id ?? ''])
+  const needsStart = limitMinutes > 0 && !startedAt && !submission && !isHistoryVisible
 
   // Fetch real course info & lessons (keeps student session, never redirects to admin/login)
   useEffect(() => {
@@ -980,7 +999,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
     let active = true
     async function loadDetail() {
-      setDetailLoading(true)
       try {
         const refreshToken = async () => (await refreshSession()).accessToken
         const detail = await exerciseApi.getDetail(
@@ -1000,8 +1018,6 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
             err instanceof Error ? err.message : 'Không thể tải câu hỏi của bài tập này.'
           )
         }
-      } finally {
-        if (active) setDetailLoading(false)
       }
     }
 
@@ -1013,29 +1029,22 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
   // Restore saved draft when switching exercise or mounting
   useEffect(() => {
-    if (!activeExercise?.id) {
-      setAnswers({})
-      return
-    }
-    hasHydratedDraft.current = false
+    if (!activeExercise?.id) return
     const draft = readExerciseDraft(user?.id, courseSlug, activeExercise.id)
-    if (draft) {
-      setAnswers(draft.answers)
-    } else {
-      setAnswers({})
-    }
-    hasHydratedDraft.current = true
-  }, [activeExercise?.id, courseSlug, user?.id])
+    setAnswers(draft?.answers ?? {})
+    setRemainingSeconds(null)
+    setAttempt({ key: attemptKey, startedAt: Number(window.localStorage.getItem(attemptKey)) || 0 })
+  }, [activeExercise?.id, attemptKey, courseSlug, user?.id])
 
   // Auto-save draft whenever answers change (while not submitted)
   useEffect(() => {
-    if (!hasHydratedDraft.current || !activeExercise?.id || submission) return
+    if (!ready || !activeExercise?.id || submission || needsStart || isHistoryVisible) return
     const nowIso = new Date().toISOString()
     saveExerciseDraft(user?.id, courseSlug, activeExercise.id, {
       answers,
       updatedAt: nowIso,
     })
-  }, [activeExercise?.id, answers, courseSlug, submission, user?.id])
+  }, [activeExercise?.id, answers, courseSlug, submission, user?.id, ready, needsStart, isHistoryVisible])
 
   // Close confirm modal on Escape
   useEffect(() => {
@@ -1049,33 +1058,26 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
 
   // Âm thanh Listening hiện hiển thị theo từng phần (SectionListeningAudio trong nhóm câu hỏi)
 
+  const handleStartExercise = () => {
+    if (!ready || !needsStart || !questions.length) return
+    const start = Number(window.localStorage.getItem(attemptKey)) || Date.now()
+    window.localStorage.setItem(attemptKey, String(start))
+    setAttempt({ key: attemptKey, startedAt: start })
+  }
+
   // Bộ đếm thời gian làm bài: hết giờ tự động nộp bài
   useEffect(() => {
-    if (!activeExercise || submission) {
-      setRemainingSeconds(null)
-      return
-    }
-    const limitMinutes = activeExercise.timeLimitMinutes
-    if (!limitMinutes || limitMinutes <= 0) {
-      setRemainingSeconds(null)
-      return
-    }
-    const startKey = `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}`
-    let startedAt = Number(window.localStorage.getItem(startKey) ?? 0)
-    if (!startedAt) {
-      startedAt = Date.now()
-      window.localStorage.setItem(startKey, String(startedAt))
-    }
+    if (!startedAt || submission) return
     const deadlineMs = startedAt + limitMinutes * 60_000
     const tick = () => {
-      const remaining = Math.max(0, Math.round((deadlineMs - Date.now()) / 1000))
+      const remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000))
       setRemainingSeconds(remaining)
       if (remaining <= 0) autoSubmitRef.current()
     }
     tick()
     const interval = window.setInterval(tick, 1000)
     return () => window.clearInterval(interval)
-  }, [activeExercise, submission, user?.id, courseSlug])
+  }, [startedAt, limitMinutes, submission])
 
   // Stop speech synthesis on unmount
   useEffect(() => {
@@ -1297,7 +1299,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   }
 
   const handleSelectExercise = (exerciseId: string) => {
-    if (exerciseId === activeExercise?.id) return
+    if (submitting || exerciseId === activeExercise?.id) return
     stopAllAudio()
     setPlayingAudioId(null)
     setShowVocabHints({})
@@ -1306,7 +1308,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   }
 
   const handleConfirmSubmit = async (isAutoSubmit = false) => {
-    if (!activeExercise || submitting || submission) return
+    if (!activeExercise || !ready || needsStart || isHistoryVisible || submitting || submission) return
     setSubmitting(true)
     try {
       const refreshToken = async () => (await refreshSession()).accessToken
@@ -1328,9 +1330,8 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         )
       )
       clearExerciseDraft(user?.id, courseSlug, activeExercise.id)
-      window.localStorage.removeItem(
-        `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}`
-      )
+      window.localStorage.removeItem(attemptKey)
+      setAttempt({ key: attemptKey, startedAt: 0 })
       setShowConfirmModal(false)
       setRemainingSeconds(null)
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1365,9 +1366,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     setAnswers({})
     setShowVocabHints({})
     clearExerciseDraft(user?.id, courseSlug, activeExercise.id)
-    window.localStorage.removeItem(
-      `yev_course_exercise_started:${user?.id || 'student'}:${courseSlug}:${activeExercise.id}`
-    )
+    setHistoryDismissed(prev => ({ ...prev, [activeExercise.id]: true }))
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -1508,8 +1507,9 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     {activeExercise.title}
                   </h2>
                   <p className="ex-intro-desc">{activeExercise.description}</p>
+                  <ExerciseDeadline dueDate={activeExercise.dueDate} />
 
-                  {activeExercise.timeLimitMinutes != null && remainingSeconds !== null && (
+                  {startedAt > 0 && remainingSeconds !== null && (
                     <div
                       className={`ex-timer-banner ${remainingSeconds <= 60 ? 'is-danger' : ''}`}
                       role="timer"
@@ -1524,7 +1524,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                   )}
                 </header>
 
-                {detailLoading ? (
+                {!ready ? (
                   <div className="ex-sheet-state" role="status">
                     <LoaderCircle size={24} className="animate-spin text-brand-600" />
                     <p>Đang tải câu hỏi của bài tập…</p>
@@ -1552,7 +1552,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                             {submission.scorePercent}%)
                           </h3>
                           <p>
-                            Trả lời chính xác <strong>{submission.correctCount}/{submission.totalQuestions}</strong> câu hỏi.{' '}
+                            Trả lời đúng hoàn toàn <strong>{submission.correctCount}/{submission.totalQuestions}</strong> câu hỏi.{' '}
                             {pendingReviewCount > 0
                               ? `Riêng ${pendingReviewCount} câu Writing/Speaking đang chờ giáo viên chấm, điểm phần đó sẽ được cộng sau.`
                               : submission.correctCount === submission.totalQuestions
@@ -1614,6 +1614,10 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                             ) : item.isCorrect ? (
                               <>
                                 <CheckCircle2 size={14} /> Đúng (+{item.earnedPoints}đ)
+                              </>
+                            ) : (item.type === 'matching' || item.type === 'speaking') && item.earnedPoints > 0 ? (
+                              <>
+                                <AlertCircle size={14} /> Đúng một phần ({item.earnedPoints}/{item.maxPoints}đ)
                               </>
                             ) : (
                               <>
@@ -1767,6 +1771,16 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                       </a>
                     </div>
                   </div>
+                </div>
+              ) : needsStart ? (
+                <div className="ex-sheet-state text-center">
+                  <Clock size={28} className="text-brand-600" />
+                  <strong className="text-base text-ink-900">Thời gian làm bài: {limitMinutes} phút</strong>
+                  <p>Đồng hồ bắt đầu khi bạn nhấn “Bắt đầu” và vẫn chạy khi bạn rời trang.</p>
+                  <p>Hệ thống sẽ tự động nộp bài khi hết giờ.</p>
+                  <button type="button" className="ex-btn-primary mt-2" onClick={handleStartExercise} disabled={!questions.length}>
+                    Bắt đầu
+                  </button>
                 </div>
               ) : (
                 /* ALL QUESTION GROUPS INSIDE ONE UNIFIED SECTION */
@@ -2016,6 +2030,9 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                                 />
                               )}
 
+                              {question.type === 'speaking' && section.items.length > 1 && (
+                                <p className="ex-subitem-prompt"><strong>{question.prompt}</strong></p>
+                              )}
                               {question.type === 'speaking' && (
                                 <SpeakingQuestionBody
                                   exerciseId={activeExercise?.id}
@@ -2124,7 +2141,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                       const isActive = exSet.id === activeExercise.id
                       const exSubmission = submissionsByExercise[exSet.id]
                       const exHistory = attemptHistory[exSet.id] ?? null
-                      const historyHiddenByRedo = isActive && historyDismissed[exSet.id]
+                      const historyHiddenByRedo = isActive && (historyDismissed[exSet.id] || startedAt > 0)
                       const isRevisionNeeded =
                         !exSubmission &&
                         !historyHiddenByRedo &&
@@ -2147,6 +2164,8 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                         } else {
                           sidebarStatus = 'Đã nộp • Chờ giáo viên chấm'
                         }
+                      } else if (isActive && needsStart) {
+                        sidebarStatus = `Chưa bắt đầu • ${limitMinutes} phút`
                       } else if (isActive) {
                         sidebarStatus = `Đang làm • ${answeredCount}/${totalQuestions} câu`
                       } else {
@@ -2189,6 +2208,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                             >
                               {sidebarStatus}
                             </span>
+                            <ExerciseDeadline dueDate={exSet.dueDate} />
                           </div>
                         </button>
                       )

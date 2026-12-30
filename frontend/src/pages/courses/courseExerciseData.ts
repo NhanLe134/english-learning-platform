@@ -93,6 +93,8 @@ export interface SpeakingQuestion extends BaseExerciseQuestion {
   type: 'speaking'
   imageUrl?: string
   sampleAudioUrl?: string
+  speakingText?: string
+  gradingKeywords?: string[]
   promptNote?: string
 }
 
@@ -327,8 +329,12 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
       points: Number(q.points) || 10,
       imageUrl: q.image_url,
       sampleAudioUrl: q.sample_audio_url,
+      speakingText: q.speaking_text,
+      gradingKeywords: q.grading_keywords,
       promptNote: q.prompt_note,
-      hint: 'Nhấn Bắt đầu ghi âm và có thể thu lại không giới hạn số lần trước khi nộp.',
+      hint: q.grading_keywords?.length
+        ? 'Sau khi dừng ghi âm, bạn sẽ thấy lời nói đã nhận diện. Các từ khớp được tô xanh.'
+        : 'Nhấn Bắt đầu ghi âm và có thể thu lại không giới hạn số lần trước khi nộp.',
     }
   }
 
@@ -457,6 +463,7 @@ export function buildApiSubmissionAnswers(
       return {
         question_id: q.id,
         audio_url: map.audioUrl ?? '',
+        ...(q.gradingKeywords?.length && map.transcript ? { transcript: map.transcript } : {}),
       }
     }
 

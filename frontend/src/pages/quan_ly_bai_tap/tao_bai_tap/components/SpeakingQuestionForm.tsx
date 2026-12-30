@@ -34,6 +34,30 @@ export function SpeakingQuestionForm({ question, onChange }: SpeakingQuestionFor
 
   return (
     <div className="space-y-4">
+      <label className="block text-xs font-semibold text-[#3D4046]">
+        Nội dung câu hỏi
+        <textarea
+          rows={3}
+          value={question.speakingText}
+          onChange={e => onChange({ ...question, speakingText: e.target.value })}
+          placeholder="Describe your favorite hobby. How often do you do it and why do you enjoy it?"
+          className="mt-1 block w-full rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-normal outline-none focus:border-[#C8102E]"
+        />
+      </label>
+      <label className="block text-xs font-semibold text-[#3D4046]">
+        Từ khóa chấm điểm (tùy chọn)
+        <textarea
+          rows={2}
+          value={question.keywordInput}
+          onChange={e => onChange({ ...question, keywordInput: e.target.value })}
+          placeholder="reading, free time, relax, every day"
+          className="mt-1 block w-full rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-normal outline-none focus:border-[#C8102E]"
+        />
+        <span className="mt-1 block font-normal leading-relaxed text-slate-600">
+          Ngăn cách các từ hoặc cụm từ bằng dấu phẩy hoặc xuống dòng. Học viên thấy các từ khóa này.
+          Mỗi mục được tính điểm một lần và có số điểm bằng nhau. Để trống nếu giáo viên tự chấm.
+        </span>
+      </label>
       <div>
         <label className="mb-1 block text-xs font-semibold text-[#3D4046]">
           Gợi ý / Cue card cho học viên (tùy chọn)

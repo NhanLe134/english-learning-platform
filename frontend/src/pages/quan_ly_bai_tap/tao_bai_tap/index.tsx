@@ -41,6 +41,7 @@ import {
   createEmptySpeakingQuestion,
   createEmptyWritingQuestion,
   shuffleTokens,
+  parseKeywordInput,
   splitSentenceTokens,
   validateExerciseBeforeSave,
   type AdminExerciseStatus,
@@ -150,13 +151,15 @@ function isPristineQuestion(question: ExerciseQuestionDraft): boolean {
   if (question.type === 'writing') {
     return !question.label.trim() && !question.imageUrl?.trim()
   }
-  return !question.label.trim() && !question.imageUrl?.trim() && !question.sampleAudioUrl?.trim()
+  return !question.label.trim() && !question.speakingText.trim() && !question.keywordInput.trim()
+    && !question.promptNote.trim() && !question.imageUrl?.trim() && !question.sampleAudioUrl?.trim()
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function TaoBaiTapPage() {
   const { accessToken, refreshSession, user } = useAuth()
+  const isTeacher = user?.role === 'TEACHER'
   const initialQuery = readQueryParams()
   const courseId = initialQuery.courseId
   const initialValidExerciseId = UUID_REGEX.test(initialQuery.exerciseId)
@@ -304,6 +307,8 @@ export function TaoBaiTapPage() {
               label: q.content,
               imageUrl: q.image_url,
               sampleAudioUrl: q.sample_audio_url,
+              speakingText: q.speaking_text ?? '',
+              keywordInput: q.grading_keywords?.join(', ') ?? '',
               promptNote: q.prompt_note ?? '',
             })
           } else if (q.question_type === 'reorder') {
@@ -360,7 +365,7 @@ export function TaoBaiTapPage() {
 
       if (!accessToken) return
       try {
-        const result = await courseApi.list(
+        const result = isTeacher ? await courseApi.teaching(accessToken, async () => (await refreshSession()).accessToken) : await courseApi.list(
           {
             search: '',
             category: '',
@@ -387,7 +392,7 @@ export function TaoBaiTapPage() {
     return () => {
       cancelled = true
     }
-  }, [accessToken, courseId, refreshSession])
+  }, [accessToken, courseId, refreshSession, isTeacher])
 
   const navigateAdmin = (tab: string) => {
     if (tab === 'quan_ly_nguoi_dung') window.location.assign('/admin/users')
@@ -616,6 +621,8 @@ export function TaoBaiTapPage() {
           points: 10,
           ...(q.imageUrl?.trim() ? { image_url: q.imageUrl.trim() } : {}),
           ...(q.sampleAudioUrl?.trim() ? { sample_audio_url: q.sampleAudioUrl.trim() } : {}),
+          speaking_text: q.speakingText.trim(),
+          grading_keywords: parseKeywordInput(q.keywordInput),
           ...(q.promptNote.trim() ? { prompt_note: q.promptNote.trim() } : {}),
         }
       }
@@ -1080,7 +1087,7 @@ export function TaoBaiTapPage() {
                       : question.type === 'fill_blank'
                         ? 'VD: She gave a very __ explanation. (gõ __ hoặc Ctrl + Space để tạo ô trống)'
                         : question.type === 'speaking'
-                          ? 'Nhập đề bài luyện nói (Speaking)...'
+                          ? 'Tên câu hỏi Speaking, ví dụ: My hobby'
                           : question.type === 'writing'
                             ? 'Nhập đề bài viết (Writing)... VD: Describe your hometown in 150–250 words.'
                             : 'VD: Nối thành ngữ'
@@ -1111,7 +1118,7 @@ export function TaoBaiTapPage() {
                               handleLabelChange(question.id, value)
                               requestAnimationFrame(() => input.setSelectionRange(cursor, cursor))
                             }}
-                            aria-label={`Nội dung câu ${index + 1}`}
+                            aria-label={question.type === 'speaking' ? 'Tên câu hỏi Speaking' : `Nội dung câu ${index + 1}`}
                             placeholder={placeholder}
                             className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-[#17181C] outline-none transition-colors hover:border-[#E5E7EB] hover:bg-[#F9FAFB] focus:border-[#C8102E] focus:bg-white"
                           />

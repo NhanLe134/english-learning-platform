@@ -9,8 +9,11 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useAuth } from '../../auth/auth-context'
+import { SpeakingQuestionBody } from '../../courses/components/Sprint4QuestionBodies'
 import { QuestionAudioPlayer } from './QuestionAudioPlayer'
+import { DriveAwareAudioPlayer } from './DriveAwareAudioPlayer'
 import { exerciseApi } from '../services/exerciseApi'
+import { shuffleTokens, splitSentenceTokens } from '../tao_bai_tap/types'
 import { isGoogleDriveLink } from './MultipleChoiceMediaEditor'
 import { orderSectionsAndQuestions } from '../sectionOrder'
 import type {
@@ -18,8 +21,203 @@ import type {
   ExerciseQuestion,
   ExerciseSection,
   ExerciseSubmissionAnswer,
+  MatchingQuestion,
+  ReorderQuestion,
   SubmitExerciseResult,
 } from '../types'
+
+type Matches = Record<string, string>
+
+type SelectedToken = { index: number; text: string }
+
+const correctStyle = 'border-emerald-300 bg-emerald-50 text-emerald-900'
+const incorrectStyle = 'border-rose-300 bg-rose-50 text-rose-800'
+
+function ReorderPreview({ exerciseId, question, selected, disabled, isCorrect, onChange }: {
+  exerciseId: string
+  question: ReorderQuestion
+  selected: SelectedToken[]
+  isCorrect?: boolean
+  disabled: boolean
+  onChange: (tokens: SelectedToken[]) => void
+}) {
+  const original = question.correct_tokens?.length
+    ? question.correct_tokens
+    : splitSentenceTokens(question.sentence ?? '', question.split_mode)
+  const [tokens] = useState(() => {
+    if (question.tokens?.length) return question.tokens.map(token => token.text)
+    const shuffled = shuffleTokens(original)
+    if (original.length > 1 && shuffled.every((text, i) => text === original[i])) {
+      return [...original.slice(1), original[0]!]
+    }
+    return shuffled
+  })
+  const unit = question.split_mode === 'phrase' ? 'cụm từ' : 'từ'
+
+  return (
+    <div className="space-y-3 text-xs">
+      {question.image_url && (
+        <img src={question.image_url} alt="Hình minh họa câu hỏi" className="max-h-48 max-w-full rounded-lg object-contain" />
+      )}
+      {question.audio_url && (
+        <QuestionAudioPlayer exerciseId={exerciseId} questionId={question.id} audioUrl={question.audio_url} />
+      )}
+      {tokens.length < 2 ? (
+        <p className="text-rose-600">Câu này chưa đủ {unit} để sắp xếp.</p>
+      ) : isCorrect !== undefined ? (
+        <div className="space-y-2">
+          {!isCorrect && (
+            <p className={`rounded-lg border px-3 py-2 ${incorrectStyle}`}>
+              <strong>{selected.length ? 'Bạn đã sắp xếp: ' : 'Chưa trả lời'}</strong>
+              {selected.map(token => token.text).join(' ')}
+            </p>
+          )}
+          {(isCorrect || original.length > 0) && (
+            <p className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 font-medium ${correctStyle}`}>
+              <span>{isCorrect ? selected.map(token => token.text).join(' ') : original.join(' ')}</span>
+              <strong className="text-emerald-700">Đáp án đúng</strong>
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          {!disabled && <p>Chọn từng {unit} để ghép câu. Nhấn vào {unit} đã chọn để bỏ ra.</p>}
+          <div className="flex min-h-12 flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-2">
+            {!selected.length && <span className="text-ink-500">Chưa chọn {unit} nào</span>}
+            {selected.map(token => (
+              <button
+                key={token.index}
+                type="button"
+                disabled={disabled}
+                onClick={() => onChange(selected.filter(item => item.index !== token.index))}
+                className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 font-semibold text-brand-700 enabled:cursor-pointer"
+              >
+                {token.text}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {tokens.map((text, index) => (
+              <button
+                key={index}
+                type="button"
+                disabled={disabled || selected.some(item => item.index === index)}
+                onClick={() => onChange([...selected, { index, text }])}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold enabled:cursor-pointer enabled:hover:border-brand-500 disabled:opacity-40"
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function MatchingPreview({ exerciseId, question, matches, disabled, graded, onChange }: {
+  exerciseId: string
+  question: MatchingQuestion
+  matches: Matches
+  graded: boolean
+  disabled: boolean
+  onChange: (next: Matches) => void
+}) {
+  const [selected, setSelected] = useState<string | null>(null)
+  const left = question.left_items ?? question.pairs?.map(p => ({
+    id: p.id, text: p.left, image_url: p.left_image_url, audio_url: p.left_audio_url,
+  })) ?? []
+  const [right] = useState(() => {
+    if (question.right_items) return question.right_items
+    const items = question.pairs?.map(p => ({
+      id: p.right_id, text: p.right, image_url: p.right_image_url, audio_url: p.right_audio_url,
+    })) ?? []
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[items[i], items[j]] = [items[j]!, items[i]!]
+    }
+    return items
+  })
+
+  const chooseRight = (id: string) => {
+    if (!selected) return
+    const next = { ...matches }
+    for (const key of Object.keys(next)) {
+      if (next[key] === id) delete next[key]
+    }
+    if (matches[selected] !== id) next[selected] = id
+    onChange(next)
+    setSelected(null)
+  }
+
+  if (!left.length || !right.length) {
+    return <p className="text-xs text-rose-600">Câu này chưa có dữ liệu nối cặp.</p>
+  }
+
+  return (
+    <div className="space-y-2 text-xs">
+      {!disabled && <p>Chọn một mục ở cột A rồi chọn mục tương ứng ở cột B. Chọn lại cùng cặp để bỏ nối.</p>}
+      <div className="grid grid-cols-2 gap-3">
+        {[left, right].map((items, column) => (
+          <div key={column} className="min-w-0 space-y-2">
+            {items.map((item, index) => {
+              const isLeft = column === 0
+              const active = isLeft && selected === item.id
+              const linked = isLeft
+                ? right.findIndex(r => r.id === matches[item.id])
+                : left.findIndex(l => matches[l.id] === item.id)
+              const code = (isLeft ? 'A' : 'B') + (index + 1)
+              const pair = graded && question.pairs?.find(p => isLeft ? p.id === item.id : p.right_id === item.id)
+              const expected = pair
+                ? isLeft ? right.findIndex(r => r.id === pair.right_id) : left.findIndex(l => l.id === pair.id)
+                : -1
+              const correct = expected >= 0 && linked === expected
+              const tone = expected >= 0
+                ? correct ? correctStyle : linked >= 0 ? incorrectStyle : 'border-slate-200 bg-white'
+                : active ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500'
+                  : linked >= 0 ? 'border-sky-300 bg-sky-50' : 'border-slate-200 bg-white'
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button
+                    type="button"
+                    disabled={disabled || (!isLeft && !selected)}
+                    aria-pressed={isLeft ? active : undefined}
+                    onClick={() => isLeft ? setSelected(active ? null : item.id) : chooseRight(item.id)}
+                    className={`w-full rounded-lg border p-2 text-left break-words enabled:cursor-pointer enabled:hover:border-brand-500 ${tone}`}
+                  >
+                    <strong className={graded ? 'mr-2' : 'mr-2 text-brand-600'}>
+                      {code}{linked >= 0 && ` ↔ ${isLeft ? 'B' : 'A'}${linked + 1}`}
+                    </strong>
+                    {item.text}
+                    {isLeft && expected >= 0 && (
+                      <span className="mt-1 block text-[11px] font-semibold">
+                        {correct ? 'Đáp án đúng' : linked < 0 ? 'Chưa nối' : 'Nối sai'}
+                      </span>
+                    )}
+                    {item.image_url && <img src={item.image_url} alt={item.text || code} className="mt-1 max-h-32 max-w-full object-contain" />}
+                  </button>
+                  {isLeft && expected >= 0 && !correct && (
+                    <p className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${correctStyle}`}>
+                      Đáp án đúng: {code} ↔ B{expected + 1} {right[expected]?.text}
+                    </p>
+                  )}
+                  {item.audio_url && (
+                    <DriveAwareAudioPlayer
+                      exerciseId={exerciseId}
+                      questionId={question.id}
+                      itemId={item.id}
+                      audioUrl={item.audio_url}
+                    />
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 interface ExercisePreviewQuizModalProps {
   exercise: CourseExerciseDetail
@@ -130,9 +328,15 @@ export function ExercisePreviewQuizModal({
 }: ExercisePreviewQuizModalProps) {
   const [mcSelections, setMcSelections] = useState<Record<string, number[]>>({})
   const [fillInputs, setFillInputs] = useState<Record<string, string[]>>({})
+  const [matchingAnswers, setMatchingAnswers] = useState<Record<string, Matches>>({})
+  const [reorderAnswers, setReorderAnswers] = useState<Record<string, SelectedToken[]>>({})
+  const [speakingAnswers, setSpeakingAnswers] = useState<Record<string, Record<string, string>>>({})
+  const [recordingId, setRecordingId] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [gradeResult, setGradeResult] = useState<SubmitExerciseResult | null>(null)
+  const pendingSpeaking = gradeResult?.results.filter(r => r.question_type === 'speaking' && r.pending_review).length ?? 0
 
   // Các phần Listening/Reading; bài cũ chưa có sections thì tổng hợp từ audio_url/reading_passage
   const sections: ExerciseSection[] = exercise.sections?.length
@@ -204,10 +408,25 @@ export function ExercisePreviewQuizModal({
   }
 
   const handleSubmit = async () => {
+    if (recordingId) return
+    if (exercise.questions.some(q => q.question_type === 'speaking' && !speakingAnswers[q.id]?.audioUrl)) {
+      setSubmitError('Vui lòng ghi âm từng câu Speaking trước khi nộp bài thử.')
+      return
+    }
     setSubmitting(true)
     setSubmitError(null)
     try {
       const payload: ExerciseSubmissionAnswer[] = exercise.questions.map((q) => {
+        if (q.question_type === 'speaking') {
+          const answer = speakingAnswers[q.id]
+          return { question_id: q.id, audio_url: answer.audioUrl, transcript: answer.transcript }
+        }
+        if (q.question_type === 'reorder') {
+          return { question_id: q.id, ordered_tokens: reorderAnswers[q.id]?.map(token => token.text) ?? [] }
+        }
+        if (q.question_type === 'matching') {
+          return { question_id: q.id, matching_pairs: matchingAnswers[q.id] ?? {} }
+        }
         if (q.question_type === 'multiple_choice') {
           return {
             question_id: q.id,
@@ -231,6 +450,10 @@ export function ExercisePreviewQuizModal({
   const handleRetry = () => {
     setMcSelections({})
     setFillInputs({})
+    setMatchingAnswers({})
+    setReorderAnswers({})
+    setSpeakingAnswers({})
+    setAttempt(previous => previous + 1)
     setGradeResult(null)
     setSubmitError(null)
   }
@@ -329,7 +552,52 @@ export function ExercisePreviewQuizModal({
           </span>
         </div>
 
-        {question.question_type === 'multiple_choice' ? (
+        {question.question_type === 'speaking' ? (
+          <fieldset
+            key={attempt}
+            className="min-w-0"
+            disabled={submitting || Boolean(gradeResult) || (recordingId !== null && recordingId !== question.id)}
+          >
+            <SpeakingQuestionBody
+              preview
+              exerciseId={exercise.id}
+              question={{
+                id: question.id,
+                speakingText: question.speaking_text,
+                promptNote: question.prompt_note,
+                imageUrl: question.image_url,
+                sampleAudioUrl: question.sample_audio_url,
+                gradingKeywords: question.grading_keywords,
+              }}
+              value={speakingAnswers[question.id] ?? {}}
+              onBusyChange={busy => setRecordingId(busy ? question.id : null)}
+              onChange={answer => {
+                setSpeakingAnswers(previous => ({ ...previous, [question.id]: answer }))
+                setSubmitError(null)
+              }}
+            />
+          </fieldset>
+        ) : question.question_type === 'reorder' ? (
+          <ReorderPreview
+            key={attempt}
+            exerciseId={exercise.id}
+            question={question}
+            selected={reorderAnswers[question.id] ?? []}
+            isCorrect={qGrade?.is_correct}
+            disabled={submitting || Boolean(gradeResult)}
+            onChange={next => setReorderAnswers(prev => ({ ...prev, [question.id]: next }))}
+          />
+        ) : question.question_type === 'matching' ? (
+          <MatchingPreview
+            key={attempt}
+            exerciseId={exercise.id}
+            question={question}
+            matches={matchingAnswers[question.id] ?? {}}
+            graded={Boolean(qGrade)}
+            disabled={submitting || Boolean(gradeResult)}
+            onChange={next => setMatchingAnswers(prev => ({ ...prev, [question.id]: next }))}
+          />
+        ) : question.question_type === 'multiple_choice' ? (
           <div className="space-y-2">
             {question.image_url && (
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
@@ -420,7 +688,13 @@ export function ExercisePreviewQuizModal({
           </>
         )}
 
-        {qGrade && (
+        {qGrade && question.question_type === 'speaking' ? (
+          <p className="text-xs font-bold text-slate-700">
+            {qGrade.pending_review
+              ? 'Không có điểm tự động. Bản ghi thử không được gửi cho giáo viên.'
+              : `Điểm theo từ khóa: ${qGrade.earned_points}/${qGrade.max_points}`}
+          </p>
+        ) : qGrade && (question.question_type !== 'matching' || qGrade.is_correct || qGrade.earned_points === 0) && (
           <p
             className={`text-[11px] font-bold ${
               qGrade.is_correct ? 'text-emerald-700' : 'text-rose-600'
@@ -475,7 +749,12 @@ export function ExercisePreviewQuizModal({
                   : 'border-amber-200 bg-amber-50 text-amber-900'
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              {pendingSpeaking ? (
+                <div className="text-sm font-semibold">
+                  {pendingSpeaking} câu Speaking chưa thể chấm tự động.
+                  {pendingSpeaking < gradeResult.total_questions && ` Điểm tạm tính: ${gradeResult.earned_points}/${gradeResult.max_points}.`}
+                </div>
+              ) : <div className="flex items-center gap-2.5">
                 {gradeResult.passed ? (
                   <CheckCircle2 className="size-5 text-emerald-600" />
                 ) : (
@@ -490,7 +769,7 @@ export function ExercisePreviewQuizModal({
                     {gradeResult.passed ? 'Đạt yêu cầu (≥ 60%)' : 'Chưa đạt (< 60%)'}
                   </p>
                 </div>
-              </div>
+              </div>}
               <button
                 type="button"
                 onClick={handleRetry}
@@ -554,7 +833,7 @@ export function ExercisePreviewQuizModal({
           {!gradeResult && (
             <button
               type="button"
-              disabled={submitting}
+              disabled={submitting || recordingId !== null}
               onClick={() => void handleSubmit()}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-brand-700 px-4 text-xs font-bold text-white shadow-[0_2px_8px_rgba(200,16,46,0.25)] hover:from-brand-500 hover:to-brand-600 disabled:opacity-60 cursor-pointer"
             >

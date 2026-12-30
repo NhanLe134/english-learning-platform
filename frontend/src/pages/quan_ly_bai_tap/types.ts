@@ -102,6 +102,8 @@ export interface SpeakingQuestion {
   points: number
   image_url?: string
   sample_audio_url?: string
+  speaking_text?: string
+  grading_keywords?: string[]
   prompt_note?: string
 }
 
@@ -204,6 +206,8 @@ export interface SpeakingQuestionInput {
   points: number
   image_url?: string
   sample_audio_url?: string
+  speaking_text?: string
+  grading_keywords?: string[]
   prompt_note?: string
 }
 
@@ -248,6 +252,7 @@ export interface ExerciseSubmissionAnswer {
   selected_indices?: number[]
   blank_answers?: string[]
   matching_pairs?: Record<string, string>
+  transcript?: string
   ordered_tokens?: string[]
   audio_url?: string
   text_content?: string

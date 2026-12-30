@@ -72,6 +72,8 @@ export interface SpeakingQuestionDraft {
   label: string
   imageUrl?: string
   sampleAudioUrl?: string
+  speakingText: string
+  keywordInput: string
   promptNote: string
 }
 
@@ -196,11 +198,17 @@ export function createEmptySentenceOrderQuestion(): SentenceOrderQuestionDraft {
   }
 }
 
+export function parseKeywordInput(input: string) {
+  return input.split(/[,;\n]/).map(word => word.trim()).filter(Boolean)
+}
+
 export function createEmptySpeakingQuestion(): SpeakingQuestionDraft {
   return {
     id: createLocalId('q-speak'),
     type: 'speaking',
     label: '',
+    speakingText: '',
+    keywordInput: '',
     promptNote: '',
   }
 }
@@ -231,7 +239,7 @@ export function validateExerciseBeforeSave(
     const num = i + 1
     if (q.type === 'speaking') {
       if (!q.label.trim()) {
-        return `Câu ${num}: vui lòng nhập đề bài luyện nói.`
+        return `Câu ${num}: vui lòng nhập tên câu hỏi Speaking.`
       }
       continue
     }

@@ -97,7 +97,13 @@ export function ExercisePreviewModal({
                         : 'Sắp xếp câu')}
               </div>
 
-              {question.type === 'multiple_choice' ? (
+              {question.type === 'speaking' ? (
+                <div className="space-y-2 whitespace-pre-wrap text-sm">
+                  <p>{question.speakingText}</p>
+                  <p>{question.promptNote}</p>
+                  {question.keywordInput && <p><strong>Từ khóa chấm điểm: </strong>{question.keywordInput}</p>}
+                </div>
+              ) : question.type === 'multiple_choice' ? (
                 <div className="space-y-2">
                   {question.imageUrl && (
                     <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
