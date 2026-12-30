@@ -345,6 +345,8 @@ export class EbooksRepository {
       .eq('status', 'paid')
       .order('paid_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(100)
 
     if (error) {
       throw new Error(`Không thể tải danh sách đơn Ebook: ${error.message}`, { cause: error })

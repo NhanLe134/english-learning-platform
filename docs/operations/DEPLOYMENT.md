@@ -9,6 +9,15 @@ GitHub contains the example environment files, not the private `.env` files. Con
 
 Admin password login is sent to the backend API. The backend authenticates with the Supabase URL and public key, loads the application profile, and verifies that its role is `ADMIN`; PostgreSQL also needs to point at the same application environment. Never put `SUPABASE_SERVICE_ROLE_KEY`, database credentials, or `AUTH_JWT_SECRET` in frontend variables or commit real `.env` files. If Supabase returns `invalid_credentials`, check the configured project ref on both computers and confirm the account exists in that project's Supabase Auth; the backend now logs the provider code, HTTP status, and project host without logging credentials.
 
+## Đọc Ebook khi chạy local
+
+1. Dùng Node 22. Sau khi lấy mã nguồn, chạy `npm ci` riêng trong `backend/` và `frontend/`. Cấu hình hai tệp môi trường theo hướng dẫn trên, không đưa chúng lên Git.
+2. Mở hai terminal. Trong `backend/` chạy `npm run dev`. Trong `frontend/` chạy `npm run dev -- --port 5173 --strictPort`. Giữ cả hai tiến trình hoạt động khi đọc sách.
+3. Đảm bảo `FRONTEND_URL` của backend khớp chính xác địa chỉ Vite và cổng đã đăng ký với Google. Kiểm tra `http://localhost:5000/api/health` và `http://localhost:5173/ebooks` trên máy đang mở thư.
+4. Nhận Ebook bằng email của mình rồi dùng chính tài khoản Google đó để mở sách. Khi kiểm thử trên máy khác, hãy tạo liên kết mới từ backend đang chạy trên máy đó. Liên kết đã ký phụ thuộc vào cấu hình ký và dữ liệu của môi trường phát hành.
+
+Trong email, `localhost` trỏ về máy người đọc. Nếu gặp `ERR_CONNECTION_REFUSED`, kiểm tra tiến trình frontend và cổng trước khi kiểm tra PDF. Đẩy mã lên GitHub không khởi chạy website trên máy người nhận. Để đọc từ thiết bị không chạy dự án, cần triển khai frontend và backend, cập nhật địa chỉ website và API, rồi gửi liên kết mới.
+
 ## Tổng quan
 
 | Thành phần | Nền tảng | URL |
