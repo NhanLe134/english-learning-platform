@@ -395,6 +395,8 @@ export interface SubmitCourseExerciseQuestionResult {
   earned_points: number
   max_points: number
   correct_indices?: number[]
+  correct_pairs?: Record<string, string>
+  correct_tokens?: string[]
   accepted_answers_per_blank?: string[][]
   accepted_answer_translations_per_blank?: string[][]
   correct_answer_translation?: string

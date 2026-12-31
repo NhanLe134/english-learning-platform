@@ -30,6 +30,7 @@ import { QuestionAudioPlayer } from '../quan_ly_bai_tap/components/QuestionAudio
 import { isGoogleDriveLink } from '../quan_ly_bai_tap/components/MultipleChoiceMediaEditor'
 import { sectionPosition } from '../quan_ly_bai_tap/sectionOrder'
 import { SpeakingQuestionBody } from './components/Sprint4QuestionBodies'
+import { SubmittedAnswerReview } from './components/SubmittedAnswerReview'
 import {
   buildApiSubmissionAnswers,
   clearExerciseDraft,
@@ -855,7 +856,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
   )
 
   const activeExerciseSummary: CourseExerciseSet | null = useMemo(
-    () => exerciseSets.find((item) => item.id === activeExerciseId) ?? exerciseSets[0] ?? null,
+    () => exerciseSets.find((item) => item.id === activeExerciseId) ?? null,
     [activeExerciseId, exerciseSets]
   )
   const activeExercise: CourseExerciseSet | null = activeExerciseSummary
@@ -948,7 +949,17 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         )
         setExerciseSets(mappedSets)
         setExerciseDetailsById({})
-        setActiveExerciseId(mappedSets[0]?.id ?? '')
+        const params = new URLSearchParams(window.location.search)
+        const exerciseId = params.get('exerciseId')
+        const legacyTitle = params.get('exerciseTitle')
+        let selected: CourseExerciseSet | undefined = mappedSets[0]
+        if (exerciseId) {
+          selected = mappedSets.find(item => item.id === exerciseId)
+        } else if (legacyTitle) {
+          const matches = mappedSets.filter(item => item.title.trim() === legacyTitle)
+          selected = matches.length === 1 ? matches[0] : undefined
+        }
+        setActiveExerciseId(selected?.id ?? '')
 
         const historyMap: Record<string, StudentAttemptHistory> = {}
         for (const item of myAttempts) {
@@ -1303,6 +1314,10 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
     stopAllAudio()
     setPlayingAudioId(null)
     setShowVocabHints({})
+    const url = new URL(window.location.href)
+    url.searchParams.delete('exerciseTitle')
+    url.searchParams.set('exerciseId', exerciseId)
+    window.history.replaceState(window.history.state, '', url)
     setActiveExerciseId(exerciseId)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -1319,7 +1334,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         accessToken,
         refreshToken
       )
-      const graded = mapSubmitResultToSummary(questions, apiResult)
+      const graded = mapSubmitResultToSummary(questions, apiResult, submissionAnswers)
       setSubmissionsByExercise((prev) => ({
         ...prev,
         [activeExercise.id]: graded,
@@ -1492,9 +1507,11 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
         ) : exerciseSets.length === 0 || !activeExercise ? (
           <div className="ex-error-card" role="status">
             <ClipboardList size={28} className="text-brand-600" />
-            <p>Khóa học này hiện chưa có bài tập nào được xuất bản.</p>
-            <a href={courseDetailHref} className="ex-btn-primary">
-              Quay lại khóa học
+            <p>{exerciseSets.length
+              ? 'Không xác định được bài tập trong thông báo. Vui lòng chọn bài trong danh sách.'
+              : 'Khóa học này hiện chưa có bài tập nào được xuất bản.'}</p>
+            <a href={exerciseSets.length ? window.location.pathname : courseDetailHref} className="ex-btn-primary">
+              {exerciseSets.length ? 'Xem danh sách bài tập' : 'Quay lại khóa học'}
             </a>
           </div>
         ) : (
@@ -1557,7 +1574,7 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                               ? `Riêng ${pendingReviewCount} câu Writing/Speaking đang chờ giáo viên chấm, điểm phần đó sẽ được cộng sau.`
                               : submission.correctCount === submission.totalQuestions
                                 ? 'Xuất sắc! Bạn đã nắm rất vững kiến thức của toàn khóa học.'
-                                : 'Hãy xem các gợi ý bên dưới cho những câu cần ôn lại và thử làm lại để nâng điểm nhé.'}
+                                : 'Xem lại từng câu bên dưới để biết phần nào cần ôn thêm.'}
                           </p>
                         </>
                       )}
@@ -1578,95 +1595,87 @@ export const StudentCourseExercisesPage: React.FC<StudentCourseExercisesPageProp
                     </div>
                   </div>
 
-                  {/* Per-question feedback list (Hints ONLY for incorrect questions, no correct answers) */}
                   <div className="ex-result-list">
-                    {submission.results.map((item) => (
-                      <article
-                        key={item.questionId}
-                        className={`ex-result-item ${
-                          item.pendingReview
-                            ? 'is-pending'
-                            : item.isCorrect
-                              ? 'is-correct'
-                              : 'is-wrong'
-                        }`}
-                      >
-                        <div className="ex-result-item-top">
-                          <div className="ex-result-item-badges">
-                            <span className="ex-result-q-num">Câu {item.questionNumber}</span>
-                            <span className="ex-result-q-type">
-                              {COURSE_EXERCISE_TYPE_LABELS[item.type]}
+                    {submission.results.map((item) => {
+                      const status = item.pendingReview ? 'is-pending' : item.isCorrect ? 'is-correct'
+                        : item.earnedPoints > 0 ? 'is-partial' : 'is-wrong'
+                      return (
+                        <article
+                          key={item.questionId}
+                          className={`ex-result-item ${status}`}
+                        >
+                          <div className="ex-result-item-top">
+                            <div className="ex-result-item-badges">
+                              <span className="ex-result-q-num">Câu {item.questionNumber}</span>
+                              <span className="ex-result-q-type">
+                                {COURSE_EXERCISE_TYPE_LABELS[item.type]}
+                              </span>
+                            </div>
+                            <span
+                              className={`ex-result-status-pill ${status}`}
+                            >
+                              {item.pendingReview ? (
+                                <>
+                                  <Clock size={14} /> Chờ giáo viên chấm
+                                </>
+                              ) : item.isCorrect ? (
+                                <>
+                                  <CheckCircle2 size={14} /> Đúng (+{item.earnedPoints}đ)
+                                </>
+                              ) : status === 'is-partial' ? (
+                                <>
+                                  <AlertCircle size={14} /> Đúng một phần ({item.earnedPoints}/{item.maxPoints}đ)
+                                </>
+                              ) : (
+                                <>
+                                  <AlertCircle size={14} /> Sai (0/{item.maxPoints}đ)
+                                </>
+                              )}
                             </span>
                           </div>
-                          <span
-                            className={`ex-result-status-pill ${
-                              item.pendingReview
-                                ? 'is-pending'
-                                : item.isCorrect
-                                  ? 'is-correct'
-                                  : 'is-wrong'
-                            }`}
-                          >
-                            {item.pendingReview ? (
-                              <>
-                                <Clock size={14} /> Chờ giáo viên chấm
-                              </>
-                            ) : item.isCorrect ? (
-                              <>
-                                <CheckCircle2 size={14} /> Đúng (+{item.earnedPoints}đ)
-                              </>
-                            ) : (item.type === 'matching' || item.type === 'speaking') && item.earnedPoints > 0 ? (
-                              <>
-                                <AlertCircle size={14} /> Đúng một phần ({item.earnedPoints}/{item.maxPoints}đ)
-                              </>
-                            ) : (
-                              <>
-                                <AlertCircle size={14} /> Cần ôn lại (0/{item.maxPoints}đ)
-                              </>
-                            )}
-                          </span>
-                        </div>
-                        <p className="ex-result-prompt">{item.prompt}</p>
-                        {item.pendingReview && (
-                          <div className="ex-result-pending-box">
-                            <LoaderCircle size={14} className="shrink-0 text-amber-600" />
-                            <span>
-                              {item.type === 'writing'
-                                ? `Bài viết của bạn (${item.wordCount ?? 0} từ) đang chờ giáo viên chấm điểm và nhận xét.`
-                                : 'Câu trả lời của bạn đang chờ giáo viên chấm điểm.'}
-                            </span>
-                          </div>
-                        )}
-                        {!item.isCorrect && !item.pendingReview && (
-                          <div className="ex-result-hint-box">
-                            <Lightbulb size={15} className="shrink-0 text-amber-600 mt-0.5" />
-                            <span>{item.hint}</span>
-                          </div>
-                        )}
-                        {item.correctAnswerEn && (
-                          <div className="ex-result-answer-box">
-                            <p>
-                              <strong>Đáp án đúng (Anh):</strong> {item.correctAnswerEn}
-                            </p>
-                            {item.correctAnswerVn && (
+                          <p className="ex-result-prompt">{item.prompt}</p>
+                          {item.review && <SubmittedAnswerReview review={item.review} exerciseId={activeExercise.id} />}
+                          {item.pendingReview && (
+                            <div className="ex-result-pending-box">
+                              <LoaderCircle size={14} className="shrink-0 text-amber-600" />
+                              <span>
+                                {item.type === 'writing'
+                                  ? `Bài viết của bạn (${item.wordCount ?? 0} từ) đang chờ giáo viên chấm điểm và nhận xét.`
+                                  : 'Câu trả lời của bạn đang chờ giáo viên chấm điểm.'}
+                              </span>
+                            </div>
+                          )}
+                          {!item.review && !item.isCorrect && !item.pendingReview && (
+                            <div className="ex-result-hint-box">
+                              <Lightbulb size={15} className="shrink-0 text-amber-600 mt-0.5" />
+                              <span>{item.hint}</span>
+                            </div>
+                          )}
+                          {item.correctAnswerEn && (
+                            <div className="ex-result-answer-box">
                               <p>
-                                <strong>Nghĩa tiếng Việt:</strong> {item.correctAnswerVn}
+                                <strong>Đáp án đúng (Anh):</strong> {item.correctAnswerEn}
                               </p>
-                            )}
-                          </div>
-                        )}
-                        {item.audioUrl && activeExercise && (
-                          <div className="ex-result-audio-replay">
-                            <Volume2 size={14} />
-                            <QuestionAudioPlayer
-                              exerciseId={activeExercise.id}
-                              questionId={item.questionId}
-                              audioUrl={item.audioUrl}
-                            />
-                          </div>
-                        )}
-                      </article>
-                    ))}
+                              {item.correctAnswerVn && (
+                                <p>
+                                  <strong>Nghĩa tiếng Việt:</strong> {item.correctAnswerVn}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {item.audioUrl && activeExercise && (
+                            <div className="ex-result-audio-replay">
+                              <Volume2 size={14} />
+                              <QuestionAudioPlayer
+                                exerciseId={activeExercise.id}
+                                questionId={item.questionId}
+                                audioUrl={item.audioUrl}
+                              />
+                            </div>
+                          )}
+                        </article>
+                      )
+                    })}
                   </div>
                 </div>
               ) : isHistoryVisible && historyRecord ? (

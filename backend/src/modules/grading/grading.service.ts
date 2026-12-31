@@ -17,6 +17,11 @@ import type {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+function studentExerciseLink(course: string, exerciseId: string) {
+  if (!course) return null
+  return `/student/courses/${encodeURIComponent(course)}/exercises?exerciseId=${encodeURIComponent(exerciseId)}`
+}
+
 export type EmailSender = (payload: {
   to: string
   subject: string
@@ -358,7 +363,7 @@ export class GradingService {
     })
 
     // Thông báo trong ứng dụng (chuông thông báo sau màn hình đăng nhập của học viên).
-    const notificationLink = target.course_slug ? `/${target.course_slug}/exercises` : null
+    const notificationLink = studentExerciseLink(target.course_slug || target.course_id, target.exercise_id)
     const notificationCreated = await this.sendNotification({
       user_id: target.student_id,
       type: action === 'request_revision' ? 'revision_requested' : 'grading_completed',
@@ -415,7 +420,7 @@ export class GradingService {
     let sentCount = 0
     let skippedCount = 0
 
-    const notificationLink = exercise.course_slug ? `/${exercise.course_slug}/exercises` : null
+    const notificationLink = studentExerciseLink(exercise.course_slug || exercise.course_id, exerciseId)
     for (const p of profiles) {
       // Luôn tạo thông báo trong ứng dụng, kể cả khi chưa cấu hình email.
       await this.sendNotification({

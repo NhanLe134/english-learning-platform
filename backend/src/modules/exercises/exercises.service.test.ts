@@ -241,6 +241,15 @@ describe('ExercisesService', () => {
         return true
       },
     }))
+    const student = { id: STUDENT_ID, role: 'STUDENT' as const }
+    const detail = await service.getExerciseDetail(EXERCISE_ID, student)
+    assert.ok(!('pairs' in detail.questions[2]!))
+    assert.ok(!('correct_tokens' in detail.questions[3]!))
+    const incorrect = await service.submitCourseExercise(EXERCISE_ID, student, {
+      answers: [{ question_id: 'order', ordered_tokens: ['run', 'I'] }],
+    })
+    assert.equal(incorrect.results[3]?.is_correct, false)
+    assert.deepEqual(incorrect.results[3]?.correct_tokens, ['I', 'run'])
     for (const [pairs, points, total, percent] of [
       [{}, 0, 7.5, 75],
       [{ a: 'B', b: 'A' }, 0, 7.5, 75],
@@ -258,6 +267,7 @@ describe('ExercisesService', () => {
         ] }
       )
       assert.equal(result.results[2]?.earned_points, points)
+      assert.deepEqual(result.results[2]?.correct_pairs, { a: 'A', b: 'B', c: 'C', d: 'D' })
       assert.equal(result.results[2]?.is_correct, points === 2.5)
       assert.equal(result.correct_count, points === 2.5 ? 4 : 3)
       assert.equal(result.earned_points, total)

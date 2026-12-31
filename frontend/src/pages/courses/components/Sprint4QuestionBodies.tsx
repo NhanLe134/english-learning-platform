@@ -54,6 +54,72 @@ function evaluateKeywords(keywords: string[], transcript: string) {
   return { parts, highlighted, matchedCount, total, scorePercent: Math.round(100 * matchedCount / total) }
 }
 
+type SpeakingPromptData = Pick<SpeakingQuestion, 'id' | 'speakingText' | 'gradingKeywords' | 'imageUrl' | 'sampleAudioUrl' | 'promptNote'>
+
+export function SpeakingPrompt({ question, exerciseId }: { question: SpeakingPromptData; exerciseId?: string }) {
+  return (
+    <>
+      {question.speakingText && (
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900">{question.speakingText}</p>
+      )}
+      {question.imageUrl && (
+        <img
+          src={question.imageUrl}
+          alt="Ảnh gợi ý bài nói"
+          className="max-h-56 w-auto max-w-full rounded-xl border border-slate-200 object-contain"
+        />
+      )}
+
+      {question.promptNote && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-900">
+          {question.promptNote}
+        </div>
+      )}
+
+      {question.sampleAudioUrl && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <p className="mb-1.5 text-[11px] font-bold text-slate-600">Audio mẫu:</p>
+          <DriveAwareAudioPlayer
+            exerciseId={exerciseId}
+            questionId={question.id}
+            audioUrl={question.sampleAudioUrl}
+            className="h-9 w-full"
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
+export function SpeechFeedback({ keywords, transcript }: { keywords: string[]; transcript: string }) {
+  const evaluation = useMemo(() => evaluateKeywords(keywords, transcript), [keywords, transcript])
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold text-slate-800">
+          Lời nói đã nhận diện
+        </span>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+            evaluation.matchedCount === evaluation.total
+              ? 'bg-emerald-100 text-emerald-700'
+              : evaluation.matchedCount > 0 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+          }`}
+        >
+          {evaluation.scorePercent}% ({evaluation.matchedCount}/{evaluation.total} từ khóa khớp)
+        </span>
+      </div>
+      <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
+        {evaluation.parts.map((part, index) => evaluation.highlighted.has(index) ? (
+          <mark key={index} className="rounded bg-emerald-100 px-0.5 font-semibold text-emerald-900">
+            {part}
+          </mark>
+        ) : part)}
+      </p>
+    </div>
+  )
+}
+
 export function SpeakingQuestionBody({
   exerciseId,
   question,
@@ -63,7 +129,7 @@ export function SpeakingQuestionBody({
   onBusyChange,
 }: {
   exerciseId?: string
-  question: Pick<SpeakingQuestion, 'id' | 'speakingText' | 'gradingKeywords' | 'imageUrl' | 'sampleAudioUrl' | 'promptNote'>
+  question: SpeakingPromptData
   value: Record<string, string>
   onChange: (next: Record<string, string>) => void
   preview?: boolean
@@ -86,10 +152,7 @@ export function SpeakingQuestionBody({
   }, [preview, value.audioUrl])
 
   const speechSupported = useMemo(() => getSpeechRecognitionCtor() !== null, [])
-  const evaluation = useMemo(() => {
-    if (!question.gradingKeywords?.length || !value.transcript || !normalizeSpeech(value.transcript)) return null
-    return evaluateKeywords(question.gradingKeywords, value.transcript)
-  }, [value.transcript, question.gradingKeywords])
+  const hasTranscript = Boolean(value.transcript && normalizeSpeech(value.transcript))
 
   useEffect(() => {
     mounted.current = true
@@ -225,35 +288,8 @@ export function SpeakingQuestionBody({
 
   return (
     <div className="space-y-3">
-      {question.speakingText && (
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900">{question.speakingText}</p>
-      )}
+      <SpeakingPrompt question={question} exerciseId={exerciseId} />
       {!question.gradingKeywords?.length && <p className="text-xs text-slate-600">{preview ? 'Câu này cần giáo viên chấm. Bạn có thể nghe lại bản ghi thử.' : 'Giáo viên sẽ chấm bản ghi âm của bạn.'}</p>}
-      {question.imageUrl && (
-        <img
-          src={question.imageUrl}
-          alt="Ảnh gợi ý bài nói"
-          className="max-h-56 w-auto max-w-full rounded-xl border border-slate-200 object-contain"
-        />
-      )}
-
-      {question.promptNote && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-900">
-          {question.promptNote}
-        </div>
-      )}
-
-      {question.sampleAudioUrl && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="mb-1.5 text-[11px] font-bold text-slate-600">Audio mẫu:</p>
-          <DriveAwareAudioPlayer
-            exerciseId={exerciseId}
-            questionId={question.id}
-            audioUrl={question.sampleAudioUrl}
-            className="h-9 w-full"
-          />
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {!isRecording ? (
@@ -287,38 +323,16 @@ export function SpeakingQuestionBody({
 
       {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
 
-      {Boolean(question.gradingKeywords?.length) && (!speechSupported || (value.audioUrl && !evaluation && !isRecording && !uploading)) && (
+      {Boolean(question.gradingKeywords?.length) && (!speechSupported || (value.audioUrl && !hasTranscript && !isRecording && !uploading)) && (
         <p className="text-xs text-slate-600">
           {speechSupported ? 'Không nhận diện được lời nói.' : 'Trình duyệt chưa hỗ trợ nhận diện giọng nói.'}
           {preview ? ' Bản ghi thử sẽ không được chấm tự động.' : ' Giáo viên sẽ chấm bản ghi âm của bạn.'}
         </p>
       )}
 
-      {evaluation && !starting && !isRecording && !uploading && (
-        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-800">
-              Lời nói đã nhận diện
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                evaluation.scorePercent >= 70
-                  ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-amber-100 text-amber-800'
-              }`}
-            >
-              {evaluation.scorePercent}% ({evaluation.matchedCount}/{evaluation.total} từ khóa khớp)
-            </span>
-          </div>
-          <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-            {evaluation.parts.map((part, index) => evaluation.highlighted.has(index) ? (
-              <mark key={index} className="rounded bg-emerald-100 px-0.5 font-semibold text-emerald-900">
-                {part}
-              </mark>
-            ) : part)}
-          </p>
-        </div>
-      )}
+      {hasTranscript && question.gradingKeywords?.length && !starting && !isRecording && !uploading ? (
+        <SpeechFeedback keywords={question.gradingKeywords} transcript={value.transcript} />
+      ) : null}
 
       {value.audioUrl && !uploading && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">

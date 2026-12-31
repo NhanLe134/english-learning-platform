@@ -1126,6 +1126,7 @@ export class ExercisesService {
           question_id: question.id,
           question_type: 'matching',
           is_correct: isCorrect,
+          correct_pairs: Object.fromEntries(question.pairs.map(pair => [pair.id, pair.right_id])),
           earned_points: questionEarned,
           max_points: perQuestionPoints,
         })
@@ -1201,6 +1202,7 @@ export class ExercisesService {
           question_id: question.id,
           question_type: 'reorder',
           is_correct: isCorrect,
+          correct_tokens: question.correct_tokens,
           earned_points: questionEarned,
           max_points: perQuestionPoints,
         })

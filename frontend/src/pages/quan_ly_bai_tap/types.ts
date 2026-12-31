@@ -298,6 +298,8 @@ export interface ExerciseQuestionGradeResult {
   pending_review?: boolean
   earned_points: number
   max_points: number
+  correct_pairs?: Record<string, string>
+  correct_tokens?: string[]
   correct_indices?: number[]
   accepted_answers_per_blank?: string[][]
   accepted_answer_translations_per_blank?: string[][]
