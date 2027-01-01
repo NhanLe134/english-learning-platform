@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { env } from '../../config/env.js'
 import { LessonRequestError } from './lessons.errors.js'
 import { LessonsRepository, UUID_PATTERN } from './lessons.repository.js'
+import { buildClientPlaylist, lessonVideoService, type LessonVideoService } from './lesson-video.service.js'
+import type { LessonVideoAssetSummary } from './lesson-video.types.js'
 import type {
   AuthenticatedUser,
   LessonItem,
@@ -23,6 +25,8 @@ export interface VideoCheckResult {
 
 const FETCH_TIMEOUT_MS = 8000
 const STREAM_TOKEN_TTL_SECONDS = 15 * 60
+/** Vé xem video đã khóa (HLS) ngắn hơn: trình phát tự xin vé mới trước khi hết hạn */
+const HLS_TOKEN_TTL_SECONDS = 5 * 60
 const DRIVE_FILE_ID_PATTERN = /^[a-zA-Z0-9_-]{10,120}$/
 
 interface VideoStreamTokenPayload {
@@ -73,9 +77,26 @@ const DESCRIPTION_MAX = 2000
 
 export class LessonsService {
   private readonly repo: LessonsRepository
+  private readonly videoService: LessonVideoService
 
-  constructor(repo: LessonsRepository = new LessonsRepository()) {
+  constructor(
+    repo: LessonsRepository = new LessonsRepository(),
+    videoService: LessonVideoService = lessonVideoService
+  ) {
     this.repo = repo
+    this.videoService = videoService
+  }
+
+  /** Đồng bộ video đã khóa sau khi tạo/sửa bài (chạy nền, lỗi không làm hỏng thao tác chính) */
+  private syncProtectedVideo(lessonId: string, videoUrl: string | null | undefined): void {
+    void this.videoService
+      .syncLessonVideo(lessonId, extractGoogleDriveFileId(videoUrl))
+      .catch((error: unknown) => {
+        console.error('[LessonsService] syncProtectedVideo failed', {
+          lessonId,
+          message: error instanceof Error ? error.message : String(error),
+        })
+      })
   }
 
   private async assertCourseAccess(
@@ -307,6 +328,7 @@ export class LessonsService {
       }
     }
 
+    this.syncProtectedVideo(lesson.id, videoUrl)
     return { lesson, quizSaved: Boolean(quiz) }
   }
 
@@ -320,6 +342,8 @@ export class LessonsService {
       throw new LessonRequestError('Lesson not found.', 404)
     }
     await this.assertCourseAccess(lesson.course_id, user)
+    // Dọn các đoạn video đã khóa trên Drive (bảng lesson_video_assets tự xóa theo CASCADE)
+    await this.videoService.removeForLesson(lessonId).catch(() => {})
     return this.repo.deleteLesson(lessonId)
   }
 
@@ -362,6 +386,9 @@ export class LessonsService {
     }
 
     const updated = await this.repo.updateLesson(lessonId, payload)
+    if ('video_url' in payload) {
+      this.syncProtectedVideo(lessonId, payload.video_url)
+    }
     return { lesson: updated }
   }
 
@@ -567,7 +594,7 @@ export class LessonsService {
             accessible: true,
             provider: 'youtube',
             title: data.title,
-            message: 'Video hợp lệ, phát được cho học viên.',
+            message: 'Video hợp lệ',
           }
         }
         if (res.status === 401 || res.status === 403) {
@@ -575,7 +602,7 @@ export class LessonsService {
             accessible: false,
             provider: 'youtube',
             message:
-              'Video đang ở chế độ RIÊNG TƯ hoặc hạn chế — học viên KHÔNG xem được. Hãy đổi sang "Không liệt kê (Unlisted)" hoặc "Công khai".',
+              'Video đang ở chế độ RIÊNG TƯ. Hãy đổi sang "Không liệt kê (Unlisted)" hoặc "Công khai".',
           }
         }
         if (res.status === 404) {
@@ -583,7 +610,7 @@ export class LessonsService {
             accessible: false,
             provider: 'youtube',
             message:
-              'KHÔNG phát được cho học viên: video đang ở chế độ Riêng tư (Private), đã bị xóa, hoặc link sai.',
+              'Video đang ở chế độ Riêng tư (Private), đã bị xóa, hoặc link sai.',
           }
         }
         return {
@@ -617,14 +644,14 @@ export class LessonsService {
             accessible: true,
             provider: 'drive',
             message:
-              'File Drive hợp lệ, đang chia sẻ "Bất kỳ ai có liên kết" — học viên xem được qua nhúng Drive.',
+              'File Drive hợp lệ, đang chia sẻ "Bất kỳ ai có liên kết"',
           }
         }
         return {
           accessible: false,
           provider: 'drive',
           message:
-            'File Drive đang ở chế độ HẠN CHẾ/Riêng tư — học viên KHÔNG xem được. Hãy bật chia sẻ "Bất kỳ ai có liên kết".',
+            'File Drive đang ở chế độ HẠN CHẾ/Riêng tư. Hãy bật chia sẻ "Bất kỳ ai có liên kết".',
         }
       } catch {
         return {
@@ -723,8 +750,9 @@ export class LessonsService {
   /** Cấp signed stream token ngắn hạn để phát video Google Drive qua HTML5 <video> */
   async createGoogleDriveStreamToken(
     lessonId: string,
-    user: AuthenticatedUser
-  ): Promise<{ token: string; expiresInSeconds: number }> {
+    user: AuthenticatedUser,
+    options: { preferDirect?: boolean } = {}
+  ): Promise<{ token: string; expiresInSeconds: number; hls: boolean }> {
     if (!UUID_PATTERN.test(lessonId)) {
       throw new LessonRequestError('Lesson ID must be a valid UUID.', 400)
     }
@@ -742,7 +770,9 @@ export class LessonsService {
       throw new LessonRequestError('Bài giảng này không sử dụng liên kết video Google Drive.', 400)
     }
 
-    const exp = Math.floor(Date.now() / 1000) + STREAM_TOKEN_TTL_SECONDS
+    const readyAsset = options.preferDirect ? null : await this.videoService.findReadyAsset(lessonId)
+    const ttl = readyAsset ? HLS_TOKEN_TTL_SECONDS : STREAM_TOKEN_TTL_SECONDS
+    const exp = Math.floor(Date.now() / 1000) + ttl
     const token = this.signVideoStreamToken({
       lessonId,
       userId: user.id,
@@ -750,7 +780,7 @@ export class LessonsService {
       exp,
     })
 
-    return { token, expiresInSeconds: STREAM_TOKEN_TTL_SECONDS }
+    return { token, expiresInSeconds: ttl, hls: Boolean(readyAsset) }
   }
 
   /** Xác thực stream token và trả về URL tải trực tiếp Google Drive để backend proxy Range */
@@ -780,6 +810,94 @@ export class LessonsService {
       driveFileId,
       downloadUrl: `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveFileId)}&export=download&confirm=t`,
     }
+  }
+
+  // ============ VIDEO ĐÃ KHÓA (HLS AES-128) ============
+
+  /** Kiểm tra vé xem + trạng thái bài, trả về video đã khóa sẵn sàng phát */
+  private async resolveProtectedVideo(lessonId: string, token: string) {
+    if (!UUID_PATTERN.test(lessonId)) {
+      throw new LessonRequestError('Lesson ID must be a valid UUID.', 400)
+    }
+    const verified = this.verifyVideoStreamToken(token, lessonId)
+    if (verified.role === 'STUDENT') {
+      const lesson = await this.repo.findLessonById(lessonId)
+      if (!lesson || lesson.status !== 'published') {
+        throw new LessonRequestError('Lesson not found.', 404)
+      }
+    }
+    const asset = await this.videoService.findReadyAsset(lessonId)
+    if (!asset) {
+      throw new LessonRequestError('Video bảo vệ của bài giảng này chưa sẵn sàng.', 404)
+    }
+    return asset
+  }
+
+  /** Danh sách phát HLS cho trình phát (không chứa link Drive hay chìa khóa) */
+  async getProtectedPlaylist(lessonId: string, token: string): Promise<string> {
+    const asset = await this.resolveProtectedVideo(lessonId, token)
+    return buildClientPlaylist(asset)
+  }
+
+  /** Chìa khóa AES-128 (16 byte) — chỉ cấp khi vé xem còn hạn */
+  async getProtectedKey(lessonId: string, token: string): Promise<Buffer> {
+    const asset = await this.resolveProtectedVideo(lessonId, token)
+    const key = Buffer.from(asset.encryption_key ?? '', 'hex')
+    if (key.length !== 16) {
+      throw new LessonRequestError('Video key is unavailable.', 500)
+    }
+    return key
+  }
+
+  /** ID file Drive của một đoạn đã khóa */
+  async getProtectedSegmentFileId(lessonId: string, token: string, rawIndex: string): Promise<string> {
+    const asset = await this.resolveProtectedVideo(lessonId, token)
+    const index = Number(rawIndex)
+    const segment = Number.isSafeInteger(index) && index >= 0 ? asset.segments[index] : undefined
+    if (!segment) {
+      throw new LessonRequestError('Video segment not found.', 404)
+    }
+    return segment.id
+  }
+
+  /** Trạng thái bảo vệ video các bài trong khóa (admin / giảng viên được phân công) */
+  async getCourseVideoStatuses(
+    courseId: string,
+    user: AuthenticatedUser
+  ): Promise<{ enabled: boolean; items: LessonVideoAssetSummary[] }> {
+    const access = await this.assertCourseAccess(courseId, user)
+    if (!this.videoService.isEnabled()) {
+      return { enabled: false, items: [] }
+    }
+    return { enabled: true, items: await this.videoService.listStatusesForCourse(access.courseId) }
+  }
+
+  /** Xử lý lại video đã khóa của một bài */
+  async reprocessLessonVideo(lessonId: string, user: AuthenticatedUser): Promise<void> {
+    if (!UUID_PATTERN.test(lessonId)) {
+      throw new LessonRequestError('Lesson ID must be a valid UUID.', 400)
+    }
+    const lesson = await this.repo.findLessonById(lessonId)
+    if (!lesson) {
+      throw new LessonRequestError('Lesson not found.', 404)
+    }
+    await this.assertCourseAccess(lesson.course_id, user)
+    const driveFileId = extractGoogleDriveFileId(lesson.video_url)
+    if (!driveFileId) {
+      throw new LessonRequestError('Chỉ video Google Drive mới được bảo vệ (mã hóa).', 400)
+    }
+    if (!this.videoService.isEnabled()) {
+      throw new LessonRequestError('Chưa cấu hình Google Drive để bảo vệ video.', 503)
+    }
+    await this.videoService.reprocessLesson(lessonId, driveFileId)
+  }
+
+  /** Xử lý lại mọi video Drive (chỉ admin; dùng khi đổi tài khoản Google Drive) */
+  async reprocessAllVideos(): Promise<number> {
+    if (!this.videoService.isEnabled()) {
+      throw new LessonRequestError('Chưa cấu hình Google Drive để bảo vệ video.', 503)
+    }
+    return this.videoService.reprocessAll((url) => extractGoogleDriveFileId(url))
   }
 }
 

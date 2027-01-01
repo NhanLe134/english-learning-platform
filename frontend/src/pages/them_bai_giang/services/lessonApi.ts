@@ -34,6 +34,27 @@ export interface LessonItemDetails {
   progress?: LessonProgressDetails
 }
 
+/** Trạng thái bảo vệ (mã hóa HLS) video Google Drive của một bài giảng */
+export type LessonVideoProtectionStatus = 'pending' | 'processing' | 'ready' | 'failed'
+
+export interface LessonVideoProtectionItem {
+  lesson_id: string
+  status: LessonVideoProtectionStatus
+  error_message: string | null
+  updated_at: string
+}
+
+/** Link có phải Google Drive không (chỉ video Drive mới được mã hóa bảo vệ) */
+export function isGoogleDriveLink(url: string | null | undefined): boolean {
+  if (!url) return false
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase()
+    return host === 'drive.google.com' || host.endsWith('.drive.google.com') || host === 'drive.usercontent.google.com'
+  } catch {
+    return false
+  }
+}
+
 export interface LessonTopicItem {
   id: string
   course_id: string
@@ -302,6 +323,48 @@ export const lessonApi = {
     )
   },
 
+  /** Trạng thái bảo vệ video các bài trong khóa (enabled=false: máy chủ chưa cấu hình Google Drive) */
+  async getVideoProtection(
+    courseId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<{ enabled: boolean; items: LessonVideoProtectionItem[] }> {
+    return authenticatedRequest<{ enabled: boolean; items: LessonVideoProtectionItem[] }>(
+      `/courses/${encodeURIComponent(courseId)}/video-protection`,
+      { method: 'GET' },
+      accessToken,
+      refreshAccessToken
+    )
+  },
+
+  /** Xử lý (mã hóa) lại video của một bài */
+  async reprocessVideo(
+    lessonId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<void> {
+    await authenticatedRequest<{ status: string }>(
+      `/lessons/${encodeURIComponent(lessonId)}/video-protection/reprocess`,
+      { method: 'POST' },
+      accessToken,
+      refreshAccessToken
+    )
+  },
+
+  /** Xử lý lại mọi video Google Drive (chỉ admin; dùng khi đổi tài khoản Drive) */
+  async reprocessAllVideos(
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>
+  ): Promise<number> {
+    const data = await authenticatedRequest<{ queued: number }>(
+      '/video-protection/reprocess-all',
+      { method: 'POST' },
+      accessToken,
+      refreshAccessToken
+    )
+    return data.queued
+  },
+
   /** Danh sách chủ đề + bài giảng của khóa học (gồm cả bản nháp với Admin/Teacher, chỉ published với Student) */
   async getTopics(
     courseId: string,
@@ -412,6 +475,43 @@ export const lessonApi = {
       refreshAccessToken
     )
     return `${API_BASE_URL}/lessons/lessons/${encodeURIComponent(lessonId)}/video-stream?token=${encodeURIComponent(data.token)}`
+  },
+
+  /**
+   * Xin vé xem video Google Drive. hls=true: bài đã có video được khóa (HLS AES-128) —
+   * phát bằng hls.js từ playlistUrl, vé gửi qua header X-Video-Token (không nằm trong URL).
+   * hls=false: phát kiểu cũ qua streamUrl (backend proxy Range).
+   */
+  async createVideoStreamSession(
+    lessonId: string,
+    accessToken: string | null,
+    refreshAccessToken: () => Promise<string>,
+    prefer: 'hls' | 'direct' = 'hls'
+  ): Promise<{
+    token: string
+    expiresInSeconds: number
+    hls: boolean
+    streamUrl: string
+    playlistUrl: string
+  }> {
+    const data = await authenticatedRequest<{ token: string; expires_in_seconds: number; hls?: boolean }>(
+      `/lessons/${encodeURIComponent(lessonId)}/video-stream-token`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefer }),
+      },
+      accessToken,
+      refreshAccessToken
+    )
+    const base = `${API_BASE_URL}/lessons/lessons/${encodeURIComponent(lessonId)}`
+    return {
+      token: data.token,
+      expiresInSeconds: data.expires_in_seconds,
+      hls: Boolean(data.hls),
+      streamUrl: `${base}/video-stream?token=${encodeURIComponent(data.token)}`,
+      playlistUrl: `${base}/hls/playlist.m3u8`,
+    }
   },
 
   /** Cập nhật tiến độ xem video bài học */

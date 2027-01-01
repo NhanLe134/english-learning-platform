@@ -416,14 +416,25 @@ export const openApiDocument = {
         tags: ['Lessons'],
         summary: 'Issue a short-lived signed stream token for a Google Drive lesson video',
         description:
-          'Verifies authentication and course access (enrollment for STUDENT, assignment for TEACHER, or ADMIN), then issues a short-lived HMAC-signed token for HTML5 video Range streaming.',
+          'Verifies authentication and course access (enrollment for STUDENT, assignment for TEACHER, or ADMIN), then issues a short-lived HMAC-signed token. When the lesson has a ready protected (HLS AES-128) video, `hls` is true and the token lasts 5 minutes; it must be sent in the `X-Video-Token` header to the `/hls/*` endpoints. Otherwise `hls` is false and the token (15 minutes) is used as the `token` query of `/video-stream`. Send `{ "prefer": "direct" }` when the browser cannot play HLS through MediaSource.',
         operationId: 'createLessonVideoStreamToken',
         security: adminSecurity,
         parameters: [
           { in: 'path', name: 'lessonId', required: true, schema: { type: 'string', format: 'uuid' } },
         ],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { prefer: { type: 'string', enum: ['hls', 'direct'] } },
+              },
+            },
+          },
+        },
         responses: {
-          '200': jsonResponse('Signed stream token issued'),
+          '200': jsonResponse('Signed stream token issued: data.token, data.expires_in_seconds, data.hls'),
           '400': jsonResponse('Invalid lesson ID or lesson is not a Google Drive video', { $ref: '#/components/schemas/ErrorResponse' }),
           '401': jsonResponse('Authentication required', { $ref: '#/components/schemas/ErrorResponse' }),
           '403': jsonResponse('Not enrolled or not assigned to course', { $ref: '#/components/schemas/ErrorResponse' }),
@@ -448,6 +459,113 @@ export const openApiDocument = {
           '401': jsonResponse('Invalid or expired stream token', { $ref: '#/components/schemas/ErrorResponse' }),
           '404': jsonResponse('Lesson or Google Drive source not found', { $ref: '#/components/schemas/ErrorResponse' }),
           '502': jsonResponse('Google Drive rejected direct video streaming (private, quota exceeded, or non-video)', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/lessons/lessons/{lessonId}/hls/playlist.m3u8': {
+      get: {
+        tags: ['Lessons'],
+        summary: 'HLS playlist of a protected (AES-128 encrypted) lesson video',
+        description:
+          'Authenticated by the short-lived video token in the `X-Video-Token` header. The playlist only contains relative `key` and `seg/{index}` URIs: no Google Drive links and no key material.',
+        operationId: 'getProtectedLessonPlaylist',
+        parameters: [
+          { in: 'path', name: 'lessonId', required: true, schema: { type: 'string', format: 'uuid' } },
+          { in: 'header', name: 'X-Video-Token', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'HLS playlist', content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } },
+          '401': jsonResponse('Invalid or expired video token', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Request from a non-allowed origin', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Lesson not found or protected video not ready', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/lessons/lessons/{lessonId}/hls/key': {
+      get: {
+        tags: ['Lessons'],
+        summary: 'AES-128 key of a protected lesson video',
+        description: 'Returns the 16-byte key (no-store). Requires a valid `X-Video-Token` for this lesson.',
+        operationId: 'getProtectedLessonKey',
+        parameters: [
+          { in: 'path', name: 'lessonId', required: true, schema: { type: 'string', format: 'uuid' } },
+          { in: 'header', name: 'X-Video-Token', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: '16-byte key', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+          '401': jsonResponse('Invalid or expired video token', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Request from a non-allowed origin', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Lesson not found or protected video not ready', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/lessons/lessons/{lessonId}/hls/seg/{index}': {
+      get: {
+        tags: ['Lessons'],
+        summary: 'Encrypted segment of a protected lesson video',
+        description: 'Proxies one encrypted MPEG-TS segment from Google Drive. Requires a valid `X-Video-Token` for this lesson.',
+        operationId: 'getProtectedLessonSegment',
+        parameters: [
+          { in: 'path', name: 'lessonId', required: true, schema: { type: 'string', format: 'uuid' } },
+          { in: 'path', name: 'index', required: true, schema: { type: 'integer', minimum: 0 } },
+          { in: 'header', name: 'X-Video-Token', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Encrypted segment', content: { 'video/mp2t': { schema: { type: 'string', format: 'binary' } } } },
+          '401': jsonResponse('Invalid or expired video token', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Request from a non-allowed origin', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Segment not found or protected video not ready', { $ref: '#/components/schemas/ErrorResponse' }),
+          '502': jsonResponse('Storage (Google Drive) did not return the segment', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/lessons/courses/{courseId}/video-protection': {
+      get: {
+        tags: ['Lessons'],
+        summary: 'Protected-video status of the lessons in a course',
+        description:
+          'ADMIN or assigned TEACHER. `enabled` is false when Google Drive storage is not configured on the server. Items contain status (pending, processing, ready, failed) and error message only.',
+        operationId: 'getCourseVideoProtection',
+        security: adminSecurity,
+        parameters: [{ in: 'path', name: 'courseId', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': jsonResponse('Protection statuses'),
+          '401': jsonResponse('Authentication required', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Not assigned to course', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Course not found', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/lessons/lessons/{lessonId}/video-protection/reprocess': {
+      post: {
+        tags: ['Lessons'],
+        summary: 'Re-encrypt the Google Drive video of a lesson',
+        description: 'ADMIN or assigned TEACHER. Queues the lesson video for download, HLS segmentation and AES-128 encryption.',
+        operationId: 'reprocessLessonVideo',
+        security: adminSecurity,
+        parameters: [{ in: 'path', name: 'lessonId', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          '202': jsonResponse('Queued'),
+          '400': jsonResponse('Invalid lesson ID or lesson video is not a Google Drive link', { $ref: '#/components/schemas/ErrorResponse' }),
+          '401': jsonResponse('Authentication required', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('Not assigned to course', { $ref: '#/components/schemas/ErrorResponse' }),
+          '404': jsonResponse('Lesson not found', { $ref: '#/components/schemas/ErrorResponse' }),
+          '503': jsonResponse('Google Drive storage is not configured', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
+    '/api/lessons/video-protection/reprocess-all': {
+      post: {
+        tags: ['Lessons'],
+        summary: 'Re-encrypt every Google Drive lesson video',
+        description: 'ADMIN only. Used after switching the Google Drive account that stores encrypted segments. Returns the number of queued lessons.',
+        operationId: 'reprocessAllLessonVideos',
+        security: adminSecurity,
+        responses: {
+          '202': jsonResponse('Queued'),
+          '401': jsonResponse('Authentication required', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('ADMIN role required', { $ref: '#/components/schemas/ErrorResponse' }),
+          '503': jsonResponse('Google Drive storage is not configured', { $ref: '#/components/schemas/ErrorResponse' }),
         },
       },
     },
