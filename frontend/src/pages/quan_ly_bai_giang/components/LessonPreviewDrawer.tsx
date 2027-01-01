@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Check, Edit3, ExternalLink, Layers, LoaderCircle, Plus, Save, Trash2, X } from 'lucide-react'
+import { Check, Edit3, ExternalLink, Layers, LoaderCircle, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react'
 import { ConfirmModal } from '../../daily-word/components/ConfirmModal'
-import { lessonApi, type LessonQuiz, type LessonTopicItem } from '../../them_bai_giang/services/lessonApi'
+import {
+  lessonApi,
+  type LessonQuiz,
+  type LessonTopicItem,
+  type LessonVideoProtectionItem,
+} from '../../them_bai_giang/services/lessonApi'
+import { VideoProtectionBadge } from './VideoProtectionBadge'
 import type { BuilderQuestion } from '../../them_bai_giang/components/QuizBuilderSection'
 import { useAuth } from '../../auth/auth-context'
 import { checkLessonVideo } from '../../them_bai_giang/videoCheck'
@@ -21,6 +27,13 @@ interface LessonPreviewDrawerProps {
   }) => Promise<void>
   /** Xóa bài giảng — trang cha xử lý API + reload danh sách */
   onDelete: () => Promise<void>
+  /**
+   * Trạng thái bảo vệ (mã hoá) video: undefined = không áp dụng (không phải video Drive
+   * hoặc máy chủ chưa cấu hình), null = video Drive chưa được mã hoá
+   */
+  videoProtection?: LessonVideoProtectionItem | null
+  /** Mã hoá lại video của bài */
+  onReprocessVideo?: () => Promise<void>
 }
 
 /** Chuyển URL YouTube/Drive thành link nhúng (embed) — trả null nếu không nhận diện được */
@@ -59,12 +72,27 @@ export function LessonPreviewDrawer({
   onClose,
   onSaveEdit,
   onDelete,
+  videoProtection,
+  onReprocessVideo,
 }: LessonPreviewDrawerProps) {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [reprocessing, setReprocessing] = useState(false)
+  const [reprocessError, setReprocessError] = useState<string | null>(null)
+
+  const handleReprocessVideo = () => {
+    if (!onReprocessVideo) return
+    setReprocessing(true)
+    setReprocessError(null)
+    onReprocessVideo()
+      .catch((error: unknown) => {
+        setReprocessError(error instanceof Error ? error.message : 'Không thể mã hoá lại video.')
+      })
+      .finally(() => setReprocessing(false))
+  }
 
   // Quiz của bài giảng (admin/teacher được trả cả correct_index)
   const { accessToken, refreshSession, user } = useAuth()
@@ -336,6 +364,43 @@ export function LessonPreviewDrawer({
             ) : (
               <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4 text-xs text-ink-400">
                 Bài giảng chưa có video.
+              </div>
+            )}
+
+            {/* Bảo vệ (mã hoá) video Google Drive */}
+            {videoProtection !== undefined && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-ink-900">Bảo vệ video</span>
+                    <VideoProtectionBadge status={videoProtection?.status ?? 'none'} />
+                  </div>
+                  {onReprocessVideo && videoProtection?.status !== 'pending' && videoProtection?.status !== 'processing' && (
+                    <button
+                      type="button"
+                      onClick={handleReprocessVideo}
+                      disabled={reprocessing}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-ink-900 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <RefreshCw className={`size-3 ${reprocessing ? 'animate-spin' : ''}`} aria-hidden />
+                      {videoProtection ? 'Xử lý lại' : 'Mã hoá video'}
+                    </button>
+                  )}
+                </div>
+                {videoProtection?.status === 'failed' && videoProtection.error_message && (
+                  <p className="mt-2 text-xs font-medium text-red-700">{videoProtection.error_message}</p>
+                )}
+                {(videoProtection?.status === 'pending' || videoProtection?.status === 'processing') && (
+                  <p className="mt-2 text-xs text-ink-500">
+                    Máy chủ đang cắt và mã hoá video. Trong lúc chờ, học viên vẫn xem theo cách cũ.
+                  </p>
+                )}
+                {videoProtection?.status === 'ready' && (
+                  <p className="mt-2 text-xs text-ink-500">
+                    Học viên đang xem bản đã mã hoá. Bạn có thể chuyển file gốc trên Google Drive về chế độ riêng tư.
+                  </p>
+                )}
+                {reprocessError && <p className="mt-2 text-xs font-medium text-red-700">{reprocessError}</p>}
               </div>
             )}
 

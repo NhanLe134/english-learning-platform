@@ -10,8 +10,40 @@ lessonsRouter.get('/lessons/:lessonId/video-stream', (req, res, next) =>
   lessonsController.streamGoogleDriveVideo(req, res, next)
 )
 
+// Video đã khóa (HLS AES-128): xác thực bằng vé xem ngắn hạn trong header X-Video-Token
+lessonsRouter.get('/lessons/:lessonId/hls/playlist.m3u8', (req, res, next) =>
+  lessonsController.getProtectedPlaylist(req, res, next)
+)
+lessonsRouter.get('/lessons/:lessonId/hls/key', (req, res, next) =>
+  lessonsController.getProtectedKey(req, res, next)
+)
+lessonsRouter.get('/lessons/:lessonId/hls/seg/:index', (req, res, next) =>
+  lessonsController.getProtectedSegment(req, res, next)
+)
+
 // Mọi endpoint bài giảng đều yêu cầu đăng nhập (ADMIN hoặc TEACHER được phân công)
 lessonsRouter.use(authenticate)
+
+// Trạng thái bảo vệ (mã hóa) video các bài trong khóa
+lessonsRouter.get(
+  '/courses/:courseId/video-protection',
+  authorize('ADMIN', 'TEACHER'),
+  (req, res, next) => lessonsController.getCourseVideoStatuses(req, res, next)
+)
+
+// Xử lý lại video đã khóa của một bài
+lessonsRouter.post(
+  '/lessons/:lessonId/video-protection/reprocess',
+  authorize('ADMIN', 'TEACHER'),
+  (req, res, next) => lessonsController.reprocessLessonVideo(req, res, next)
+)
+
+// Xử lý lại mọi video Google Drive (dùng khi đổi tài khoản Drive)
+lessonsRouter.post(
+  '/video-protection/reprocess-all',
+  authorize('ADMIN'),
+  (req, res, next) => lessonsController.reprocessAllVideos(req, res, next)
+)
 
 // Cấp signed stream token ngắn hạn cho bài học Google Drive (kiểm tra quyền ghi danh khóa học)
 lessonsRouter.post(

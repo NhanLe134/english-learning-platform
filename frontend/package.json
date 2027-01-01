@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
+    "hls.js": "^1.7.5",
     "lucide-react": "^1.61.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.2.8",

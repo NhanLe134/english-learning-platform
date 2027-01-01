@@ -4,6 +4,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import type { NextFunction, Request, Response } from 'express'
 import { env } from '../../config/env.js'
 import { LessonRequestError } from './lessons.errors.js'
+import { googleDriveClient } from './google-drive.client.js'
 import { lessonsService } from './lessons.service.js'
 import type { AuthenticatedUser } from './lessons.types.js'
 
@@ -191,13 +192,19 @@ export class LessonsController {
     try {
       const user = getAuthUser(res)
       const lessonId = String(req.params.lessonId || '')
-      const result = await lessonsService.createGoogleDriveStreamToken(lessonId, user)
+      // prefer=direct: trình duyệt không hỗ trợ phát HLS bằng hls.js → dùng luồng cũ (vé 15 phút)
+      const body = (req.body ?? {}) as { prefer?: unknown }
+      const result = await lessonsService.createGoogleDriveStreamToken(lessonId, user, {
+        preferDirect: body.prefer === 'direct',
+      })
       res.setHeader('Cache-Control', 'private, no-store, max-age=0')
       res.status(200).json({
         success: true,
         data: {
           token: result.token,
           expires_in_seconds: result.expiresInSeconds,
+          // true: phát bằng video đã khóa (HLS) — false: phát kiểu cũ qua /video-stream
+          hls: result.hls,
         },
       })
     } catch (error) {
@@ -293,6 +300,124 @@ export class LessonsController {
       req.off('close', onClientClose)
     }
   }
+
+  // ============ VIDEO ĐÃ KHÓA (HLS AES-128) ============
+  // Vé xem gửi qua header X-Video-Token (không nằm trong URL) để link copy từ F12 không dùng lại được.
+
+  async getProtectedPlaylist(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!isAllowedStreamOrigin(req)) {
+        res.status(403).json({ success: false, error: 'Cross-site video access is not allowed.' })
+        return
+      }
+      const playlist = await lessonsService.getProtectedPlaylist(
+        String(req.params.lessonId || ''),
+        readVideoToken(req)
+      )
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl')
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.status(200).send(playlist)
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+
+  async getProtectedKey(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!isAllowedStreamOrigin(req)) {
+        res.status(403).json({ success: false, error: 'Cross-site video access is not allowed.' })
+        return
+      }
+      const key = await lessonsService.getProtectedKey(String(req.params.lessonId || ''), readVideoToken(req))
+      res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.status(200).send(key)
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+
+  async getProtectedSegment(req: Request, res: Response, next: NextFunction): Promise<void> {
+    const abortController = new AbortController()
+    const timeoutId = setTimeout(() => abortController.abort(), UPSTREAM_STREAM_TIMEOUT_MS)
+    const onClientClose = () => abortController.abort()
+    req.on('close', onClientClose)
+    try {
+      if (!isAllowedStreamOrigin(req)) {
+        res.status(403).json({ success: false, error: 'Cross-site video access is not allowed.' })
+        return
+      }
+      const fileId = await lessonsService.getProtectedSegmentFileId(
+        String(req.params.lessonId || ''),
+        readVideoToken(req),
+        String(req.params.index || '')
+      )
+      const upstream = await googleDriveClient.download(fileId, abortController.signal)
+      clearTimeout(timeoutId)
+      if (!upstream.ok || !upstream.body) {
+        await upstream.body?.cancel().catch(() => {})
+        res.status(502).json({ success: false, error: 'Không tải được đoạn video từ kho lưu trữ.' })
+        return
+      }
+      // Đoạn đã mã hóa: không có chìa khóa thì vô dụng, nhưng vẫn không cho lưu cache dùng chung
+      res.status(200)
+      res.setHeader('Content-Type', 'video/mp2t')
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      const contentLength = upstream.headers.get('content-length')
+      if (contentLength) res.setHeader('Content-Length', contentLength)
+      await pipeline(Readable.fromWeb(upstream.body as unknown as WebReadableStream), res)
+    } catch (error) {
+      clearTimeout(timeoutId)
+      const errCode = (error as { code?: string } | null)?.code
+      const errName = (error as { name?: string } | null)?.name
+      if (abortController.signal.aborted || errCode === 'ERR_STREAM_PREMATURE_CLOSE' || errName === 'AbortError') {
+        return
+      }
+      if (!res.headersSent) {
+        handleError(error, res, next)
+      }
+    } finally {
+      clearTimeout(timeoutId)
+      req.off('close', onClientClose)
+    }
+  }
+
+  async getCourseVideoStatuses(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = getAuthUser(res)
+      const data = await lessonsService.getCourseVideoStatuses(String(req.params.courseId || ''), user)
+      res.status(200).json({ success: true, data })
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+
+  async reprocessLessonVideo(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = getAuthUser(res)
+      await lessonsService.reprocessLessonVideo(String(req.params.lessonId || ''), user)
+      res.status(202).json({ success: true, data: { status: 'pending' } })
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+
+  async reprocessAllVideos(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const queued = await lessonsService.reprocessAllVideos()
+      res.status(202).json({ success: true, data: { queued } })
+    } catch (error) {
+      handleError(error, res, next)
+    }
+  }
+}
+
+function readVideoToken(req: Request): string {
+  const header = req.get('x-video-token')
+  return typeof header === 'string' ? header : ''
 }
 
 export const lessonsController = new LessonsController()

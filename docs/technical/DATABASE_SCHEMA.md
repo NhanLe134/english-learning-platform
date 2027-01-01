@@ -165,6 +165,23 @@ Status: `active`, `completed`, `cancelled`.
 
 UNIQUE: `(lesson_id, student_id)`.
 
+### 4.7. `lesson_video_assets`
+
+Video Google Drive của bài giảng sau khi được cắt thành các đoạn HLS và mã hoá AES-128 (xem `docs/operations/VIDEO_PROTECTION.md`). Bật RLS, không có policy: chỉ backend (service role) đọc được.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `lesson_id` | UUID | PK, FK → `lessons.id` ON DELETE CASCADE |
+| `source_drive_file_id` | TEXT | NOT NULL — file video gốc trên Drive |
+| `status` | TEXT | `pending` \| `processing` \| `ready` \| `failed` |
+| `error_message` | TEXT | Lý do lỗi gần nhất |
+| `attempts` | INT | Số lần đã thử xử lý |
+| `encryption_key` / `encryption_iv` | TEXT | Hex; không bao giờ trả thẳng ra API |
+| `drive_folder_id` | TEXT | Thư mục Drive chứa các đoạn đã khoá |
+| `segments` | JSONB | `[{ "id": <drive file id>, "d": <giây> }]` theo thứ tự |
+| `target_duration` / `duration_seconds` | INT / NUMERIC | Thông tin HLS |
+| `started_at`, `completed_at`, `created_at`, `updated_at` | TIMESTAMPTZ | |
+
 ## 5. Daily Word và Ebook
 
 ### 5.1. `daily_words`

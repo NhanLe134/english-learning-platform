@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Eye, LoaderCircle, Save, Upload } from 'luci
 import { Sidebar } from '../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../quan_ly_nguoi_dung/components/TopHeader'
 import { LessonInfoSection } from './components/LessonInfoSection'
-import { VideoSourceSection, type VideoSource } from './components/VideoSourceSection'
+import { VideoSourceSection } from './components/VideoSourceSection'
 import { SectionCard } from './components/SectionCard'
 import { QuizBuilderSection, type BuilderQuestion } from './components/QuizBuilderSection'
 import { lessonApi } from './services/lessonApi'
@@ -32,7 +32,6 @@ export default function ThemBaiGiangPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [videoUrl, setVideoUrl] = useState('')
-  const [videoSource, setVideoSource] = useState<VideoSource>('youtube')
   const [videoError, setVideoError] = useState<string | null>(null)
   const [videoSuccess, setVideoSuccess] = useState<string | null>(null)
   const [videoWarning, setVideoWarning] = useState<string | null>(null)
@@ -296,8 +295,6 @@ export default function ThemBaiGiangPage() {
                     setVideoSuccess(null)
                     setVideoWarning(null)
                   }}
-                  source={videoSource}
-                  onSourceChange={setVideoSource}
                   validationError={videoError ?? undefined}
                   validationSuccess={videoSuccess ?? undefined}
                   validationWarning={videoWarning ?? undefined}

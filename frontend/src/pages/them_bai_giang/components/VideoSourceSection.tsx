@@ -1,13 +1,9 @@
-import { HardDrive, Link2, LoaderCircle, Video } from 'lucide-react'
+import { Link2, LoaderCircle, Video } from 'lucide-react'
 import { SectionCard } from './SectionCard'
-
-export type VideoSource = 'youtube' | 'drive'
 
 interface VideoSourceSectionProps {
   videoUrl: string
   onVideoUrlChange: (value: string) => void
-  source: VideoSource
-  onSourceChange: (source: VideoSource) => void
   validationError?: string
   /** Thông báo hợp lệ (hiển thị màu xanh) */
   validationSuccess?: string
@@ -19,31 +15,19 @@ interface VideoSourceSectionProps {
 }
 
 /**
- * Section 2: Nguồn video bài giảng — MVP chỉ hỗ trợ dán URL YouTube /
- * Google Drive. Chức năng tải video trực tiếp và trình phát mô phỏng
+ * Section 2: Nguồn video bài giảng — một ô nhập chung cho link YouTube hoặc
+ * Google Drive (hệ thống tự nhận diện nguồn). Chức năng tải video trực tiếp và trình phát mô phỏng
  * sẽ hoàn thiện sau (cần Supabase Storage).
  */
 export function VideoSourceSection({
   videoUrl,
   onVideoUrlChange,
-  source,
-  onSourceChange,
   validationError,
   validationSuccess,
   validationWarning,
   validating = false,
   onValidate,
 }: VideoSourceSectionProps) {
-  const tabs: { id: VideoSource; icon: typeof Video; label: string }[] = [
-    { id: 'youtube', icon: Video, label: 'YouTube Video' },
-    { id: 'drive', icon: HardDrive, label: 'Google Drive' },
-  ]
-
-  const placeholder =
-    source === 'youtube'
-      ? 'https://www.youtube.com/watch?v=...'
-      : 'https://drive.google.com/file/d/.../view'
-
   return (
     <SectionCard
       icon={Video}
@@ -58,28 +42,7 @@ export function VideoSourceSection({
       subtitle="Dán liên kết video từ YouTube hoặc Google Drive — học viên xem trực tiếp trong trang khóa học"
     >
       <div className="flex flex-col gap-4">
-        {/* Tabs chọn nguồn */}
-        <div className="flex gap-6 border-b border-slate-200">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onSourceChange(tab.id)}
-              className={
-                source === tab.id
-                  ? 'flex cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 border-brand-600 pb-2 text-xs font-semibold text-brand-600'
-                  : 'flex cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 border-transparent pb-2 text-xs font-medium text-ink-500 transition-colors hover:text-ink-700'
-              }
-            >
-              {source === tab.id ? (
-                <span className="size-2 shrink-0 rounded-full bg-brand-600" aria-hidden />
-              ) : (
-                <tab.icon className="size-3.5 shrink-0" aria-hidden />
-              )}
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <p className="text-xs font-semibold text-ink-900">Link YouTube / Google Drive</p>
 
         {/* Thanh nhập URL + nút kiểm tra */}
         <div className="flex flex-col gap-2">
@@ -93,7 +56,7 @@ export function VideoSourceSection({
                 type="url"
                 value={videoUrl}
                 onChange={(event) => onVideoUrlChange(event.target.value)}
-                placeholder={placeholder}
+                placeholder="https://www.youtube.com/watch?v=...  hoặc  https://drive.google.com/file/d/.../view"
                 className="h-[38px] w-full rounded border border-slate-300 bg-white pl-9 pr-3 font-mono text-xs text-ink-900 placeholder:font-normal placeholder:text-ink-400 focus:border-brand-500 focus:outline-none"
                 aria-label="URL video"
               />
@@ -116,9 +79,8 @@ export function VideoSourceSection({
             <p className="text-[11px] font-semibold leading-relaxed text-emerald-700">{validationSuccess}</p>
           ) : (
             <p className="text-[11px] leading-relaxed text-ink-400">
-              {source === 'youtube'
-                ? 'Video YouTube nên đặt "Không liệt kê (Unlisted)" — miễn phí, không hiện trên kênh/tìm kiếm, nhúng phát bình thường. Riêng tư (Private) sẽ KHÔNG phát được.'
-                : 'File Google Drive phải bật chia sẻ "Bất kỳ ai có liên kết" — để ở chế độ riêng tư học viên sẽ không xem được.'}
+              YouTube: đặt video ở chế độ "Không liệt kê (Unlisted)" — Riêng tư (Private) sẽ KHÔNG phát được.
+              Google Drive: bật chia sẻ "Bất kỳ ai có liên kết" cho file video.
             </p>
           )}
         </div>

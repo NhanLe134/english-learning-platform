@@ -6,13 +6,20 @@ import {
   Layers,
   LoaderCircle,
   Plus,
+  RefreshCw,
 } from 'lucide-react'
 import { Sidebar } from '../quan_ly_nguoi_dung/components/Sidebar'
 import { TopHeader } from '../quan_ly_nguoi_dung/components/TopHeader'
 import { LessonPreviewDrawer } from './components/LessonPreviewDrawer'
+import { VideoProtectionBadge } from './components/VideoProtectionBadge'
 import { courseCatalogApi } from '../courses/services/courseCatalogApi'
 import type { CourseReference } from '../courses/course-data'
-import { lessonApi, type LessonTopicItem } from '../them_bai_giang/services/lessonApi'
+import {
+  isGoogleDriveLink,
+  lessonApi,
+  type LessonTopicItem,
+  type LessonVideoProtectionItem,
+} from '../them_bai_giang/services/lessonApi'
 import { useAuth } from '../auth/auth-context'
 import { managementPath } from '../quan_ly_nguoi_dung/managementArea'
 
@@ -43,6 +50,26 @@ export function QuanLyBaiGiangKhoaHocPage() {
     courseId ? null : 'Không xác định được khóa học — thiếu courseId trên địa chỉ trang.'
   )
   const [preview, setPreview] = useState<{ topicId: string | null; lessonIndex: number } | null>(null)
+  // Bảo vệ (mã hoá) video Google Drive: enabled=false khi máy chủ chưa cấu hình Google Drive
+  const [protectionEnabled, setProtectionEnabled] = useState(false)
+  const [protection, setProtection] = useState<Record<string, LessonVideoProtectionItem>>({})
+  const [reprocessAllBusy, setReprocessAllBusy] = useState(false)
+  const [protectionNotice, setProtectionNotice] = useState<string | null>(null)
+
+  const loadProtection = useCallback(async () => {
+    if (!courseId) return
+    try {
+      const data = await lessonApi.getVideoProtection(
+        courseId,
+        accessToken,
+        async () => (await refreshSession()).accessToken
+      )
+      setProtectionEnabled(data.enabled)
+      setProtection(Object.fromEntries(data.items.map((item) => [item.lesson_id, item])))
+    } catch {
+      // Không tải được trạng thái bảo vệ thì chỉ ẩn nhãn, không chặn trang
+    }
+  }, [accessToken, courseId, refreshSession])
 
   const loadTopics = useCallback(async () => {
     if (!courseId) return
@@ -64,7 +91,39 @@ export function QuanLyBaiGiangKhoaHocPage() {
       return
     }
     void loadTopics()
-  }, [courseId, loadTopics])
+    void loadProtection()
+  }, [courseId, loadTopics, loadProtection])
+
+  // Có video đang chờ / đang mã hoá thì tự cập nhật trạng thái mỗi 10 giây
+  const hasActiveProtectionJob = Object.values(protection).some(
+    (item) => item.status === 'pending' || item.status === 'processing'
+  )
+  useEffect(() => {
+    if (!hasActiveProtectionJob) return
+    const timer = window.setInterval(() => void loadProtection(), 10_000)
+    return () => window.clearInterval(timer)
+  }, [hasActiveProtectionJob, loadProtection])
+
+  const handleReprocessAll = async () => {
+    if (
+      !window.confirm(
+        'Mã hoá lại TẤT CẢ video Google Drive của MỌI khoá học?\n\nDùng khi đổi tài khoản Google Drive lưu video. Việc này chạy nền và có thể mất nhiều thời gian; trong lúc chờ học viên vẫn xem theo cách cũ.'
+      )
+    ) {
+      return
+    }
+    setReprocessAllBusy(true)
+    setProtectionNotice(null)
+    try {
+      const queued = await lessonApi.reprocessAllVideos(accessToken, async () => (await refreshSession()).accessToken)
+      setProtectionNotice(`Đã đưa ${queued} video vào hàng chờ mã hoá.`)
+      await loadProtection()
+    } catch (error) {
+      setProtectionNotice(error instanceof Error ? error.message : 'Không thể mã hoá lại video.')
+    } finally {
+      setReprocessAllBusy(false)
+    }
+  }
 
   // Lấy thông tin khóa (phân loại, trình độ) — chỉ khóa Công khai có qua catalog, lỗi thì bỏ qua
   useEffect(() => {
@@ -142,6 +201,19 @@ export function QuanLyBaiGiangKhoaHocPage() {
                 </div>
               </div>
 
+              <div className="flex shrink-0 items-center gap-2">
+              {protectionEnabled && !isTeacher && (
+                <button
+                  type="button"
+                  onClick={() => void handleReprocessAll()}
+                  disabled={reprocessAllBusy}
+                  title="Mã hoá lại mọi video Google Drive (dùng khi đổi tài khoản Drive)"
+                  className="flex h-[34px] cursor-pointer items-center gap-2 whitespace-nowrap rounded border border-slate-200 bg-white px-3 text-xs font-bold text-ink-900 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RefreshCw className={`size-3.5 ${reprocessAllBusy ? 'animate-spin' : ''}`} aria-hidden />
+                  Mã hoá lại tất cả video
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => window.location.assign(managementPath(`/admin/lessons/new?courseId=${courseId}`))}
@@ -150,7 +222,14 @@ export function QuanLyBaiGiangKhoaHocPage() {
                 <Plus className="size-3.5 shrink-0" aria-hidden />
                 Thêm bài giảng
               </button>
+              </div>
             </div>
+
+            {protectionNotice && (
+              <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-sky-800">
+                {protectionNotice}
+              </p>
+            )}
 
             {isTeacher && <input type="search" value={search} onChange={event => setSearch(event.target.value)}
               placeholder="Tìm bài giảng hoặc chủ đề" aria-label="Tìm bài giảng hoặc chủ đề"
@@ -216,6 +295,9 @@ export function QuanLyBaiGiangKhoaHocPage() {
                               <span className="min-w-0 flex-1 truncate text-sm text-ink-900">
                                 {lesson.title}
                               </span>
+                              {protectionEnabled && isGoogleDriveLink(lesson.video_url) && (
+                                <VideoProtectionBadge status={protection[lesson.id]?.status ?? 'none'} />
+                              )}
                               <span
                                 className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                                   isPublished
@@ -266,10 +348,20 @@ export function QuanLyBaiGiangKhoaHocPage() {
         <LessonPreviewDrawer
           topicTitle={previewTopic.title}
           lesson={previewLesson}
+          videoProtection={
+            protectionEnabled && isGoogleDriveLink(previewLesson.video_url)
+              ? protection[previewLesson.id] ?? null
+              : undefined
+          }
+          onReprocessVideo={async () => {
+            await lessonApi.reprocessVideo(previewLesson.id, accessToken, async () => (await refreshSession()).accessToken)
+            await loadProtection()
+          }}
           onClose={() => setPreview(null)}
           onSaveEdit={async (input) => {
             await lessonApi.updateLesson(input, accessToken, async () => (await refreshSession()).accessToken)
             await loadTopics()
+            await loadProtection()
             setPreview(null)
           }}
           onDelete={async () => {

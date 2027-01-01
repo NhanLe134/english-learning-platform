@@ -824,6 +824,9 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
   )
   const [driveStreamUrl, setDriveStreamUrl] = useState<string | null>(null)
   const [driveStreamLoading, setDriveStreamLoading] = useState(false)
+  // Video đã khóa (HLS AES-128): URL danh sách phát + vé xem hiện tại (gửi qua header, không nằm trong URL)
+  const [hlsPlaylistUrl, setHlsPlaylistUrl] = useState<string | null>(null)
+  const videoTokenRef = useRef('')
   const [devToolsBlocked, setDevToolsBlocked] = useState(false)
 
   // Layer 2 Deterrence: block common DevTools/source shortcuts & pause/blur video if docked DevTools opens on desktop
@@ -886,19 +889,37 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
       return
     }
     let cancelled = false
+    let tokenRefreshTimer: number | undefined
     setDriveStreamUrl(null)
+    setHlsPlaylistUrl(null)
     setDriveStreamLoading(true)
     setPlayerError(null)
 
+    const lessonId = activeLessonId
+    const refreshAccess = async () => (await refreshSession()).accessToken
+    // Trình duyệt hỗ trợ MediaSource thì phát được video đã khóa bằng hls.js
+    const canUseHls =
+      typeof window !== 'undefined' && ('MediaSource' in window || 'ManagedMediaSource' in window)
+
     void lessonApi
-      .createVideoStreamUrl(
-        activeLessonId,
-        accessToken,
-        async () => (await refreshSession()).accessToken
-      )
-      .then((streamUrl) => {
-        if (!cancelled) {
-          setDriveStreamUrl(streamUrl)
+      .createVideoStreamSession(lessonId, accessToken, refreshAccess, canUseHls ? 'hls' : 'direct')
+      .then((session) => {
+        if (cancelled) return
+        if (session.hls) {
+          videoTokenRef.current = session.token
+          setHlsPlaylistUrl(session.playlistUrl)
+          // Vé xem ngắn hạn: xin vé mới trước khi hết hạn, trình phát không bị gián đoạn
+          const refreshEveryMs = Math.max(30, session.expiresInSeconds - 60) * 1000
+          tokenRefreshTimer = window.setInterval(() => {
+            void lessonApi
+              .createVideoStreamSession(lessonId, accessTokenRef.current, refreshAccess, 'hls')
+              .then((next) => {
+                if (!cancelled && next.hls) videoTokenRef.current = next.token
+              })
+              .catch(() => {})
+          }, refreshEveryMs)
+        } else {
+          setDriveStreamUrl(session.streamUrl)
         }
       })
       .catch((err: unknown) => {
@@ -920,8 +941,57 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
 
     return () => {
       cancelled = true
+      window.clearInterval(tokenRefreshTimer)
     }
   }, [activeLessonId, isGoogleDriveVideo, playerRetryKey, accessToken, refreshSession])
+
+  // Gắn hls.js vào thẻ <video>: tải danh sách phát, xin chìa khóa, tải và giải mã từng đoạn
+  useEffect(() => {
+    const video = videoRef.current
+    if (!hlsPlaylistUrl || !video) return
+    let destroyed = false
+    let hls: import('hls.js').default | null = null
+    let networkRetries = 0
+
+    void import('hls.js').then(({ default: Hls }) => {
+      if (destroyed) return
+      if (!Hls.isSupported()) {
+        setPlayerError('Trình duyệt chưa hỗ trợ phát video bài giảng. Vui lòng dùng Chrome, Edge, Firefox hoặc Safari bản mới.')
+        return
+      }
+      const instance = new Hls({
+        maxBufferLength: 30,
+        xhrSetup: (xhr) => {
+          xhr.setRequestHeader('X-Video-Token', videoTokenRef.current)
+        },
+      })
+      hls = instance
+      instance.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal) return
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+          networkRetries += 1
+          instance.startLoad()
+          return
+        }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          instance.recoverMediaError()
+          return
+        }
+        setIsPlaying(false)
+        setPlayerError('Không tải được video bài giảng. Vui lòng bấm "Thử tải lại video".')
+      })
+      instance.on(Hls.Events.FRAG_LOADED, () => {
+        networkRetries = 0
+      })
+      instance.loadSource(hlsPlaylistUrl)
+      instance.attachMedia(video)
+    })
+
+    return () => {
+      destroyed = true
+      hls?.destroy()
+    }
+  }, [hlsPlaylistUrl, playerRetryKey])
 
   const html5VideoSrc = isGoogleDriveVideo
     ? driveStreamUrl
@@ -2406,16 +2476,16 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                     </div>
                   ) : currentYouTubeId ? (
                     <div ref={ytHostRef} className="yt-player-crop-host" />
-                  ) : isGoogleDriveVideo && (driveStreamLoading || !html5VideoSrc) ? (
+                  ) : isGoogleDriveVideo && (driveStreamLoading || (!html5VideoSrc && !hlsPlaylistUrl)) ? (
                     <div className="h-full w-full rounded-2xl bg-slate-900 flex flex-col items-center justify-center p-6 text-center text-white">
                       <LoaderCircle size={28} className="animate-spin text-brand-500 mb-3" />
                       <p className="text-xs text-slate-300">Đang kết nối luồng video bài giảng…</p>
                     </div>
-                  ) : isHtml5Video && html5VideoSrc && currentLessonItem ? (
+                  ) : isHtml5Video && (html5VideoSrc || hlsPlaylistUrl) && currentLessonItem ? (
                     <video
                       key={`${currentLessonItem.id}-${playerRetryKey}`}
                       ref={videoRef}
-                      src={html5VideoSrc}
+                      src={hlsPlaylistUrl ? undefined : html5VideoSrc ?? undefined}
                       controls={false}
                       controlsList="nodownload noplaybackrate"
                       disablePictureInPicture
