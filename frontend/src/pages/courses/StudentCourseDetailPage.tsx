@@ -2584,7 +2584,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                         <div className="board-title mb-2">
                           {currentLessonItem ? currentLessonItem.title : 'Chưa có bài giảng'}
                         </div>
-                        <p className="text-xs text-white/80">
+                        <p className="text-xs text-black/80">
                           {currentLessonItem
                             ? 'Bài giảng này chưa có liên kết video từ giảng viên.'
                             : 'Khóa học hiện chưa có bài giảng nào.'}

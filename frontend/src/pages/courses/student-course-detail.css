@@ -523,14 +523,13 @@
     rgba(0, 0, 0, 0.85) 100%
   );
 }
-
 /* Mock IPA Digital Board Presentation Graphic */
 .mock-board-container {
   position: absolute;
   left: 24px;
   top: 24px;
-  bottom: 60px;
-  width: 48%;
+  bottom: 24px;
+  width: 94%;
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(8px);
   border-radius: 10px;
@@ -543,7 +542,7 @@
 }
 
 .board-title {
-  font-size: 11px;
+  font-size: 20px;
   font-weight: 800;
   color: #1E293B;
   border-bottom: 1.5px solid #E2E8F0;
@@ -555,7 +554,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  font-size: 10px;
+  font-size: 15px;
 }
 
 .board-ipa-cell {
