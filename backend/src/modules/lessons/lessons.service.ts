@@ -14,6 +14,11 @@ export interface VideoCheckResult {
   provider: 'youtube' | 'drive' | 'other'
   title?: string
   message: string
+  /**
+   * true khi KHÔNG xác nhận được (lỗi mạng, mã phản hồi bất thường, nguồn ngoài YouTube/Drive):
+   * giao diện chỉ cảnh báo chứ không chặn xuất bản. Vắng mặt/false = kết quả chắc chắn.
+   */
+  checkFailed?: boolean
 }
 
 const FETCH_TIMEOUT_MS = 8000
@@ -562,7 +567,7 @@ export class LessonsService {
             accessible: true,
             provider: 'youtube',
             title: data.title,
-            message: `Video hợp lệ, phát được cho học viên${data.title ? ` — "${data.title}"` : ''}.`,
+            message: 'Video hợp lệ, phát được cho học viên.',
           }
         }
         if (res.status === 401 || res.status === 403) {
@@ -584,6 +589,7 @@ export class LessonsService {
         return {
           accessible: false,
           provider: 'youtube',
+          checkFailed: true,
           message: `YouTube trả về mã ${res.status} — không xác nhận được video.`,
         }
       } catch (err) {
@@ -591,6 +597,7 @@ export class LessonsService {
         return {
           accessible: false,
           provider: 'youtube',
+          checkFailed: true,
           message: 'Không kết nối được YouTube để kiểm tra (lỗi mạng). Vui lòng thử lại.',
         }
       }
@@ -623,6 +630,7 @@ export class LessonsService {
         return {
           accessible: false,
           provider: 'drive',
+          checkFailed: true,
           message: 'Không kết nối được Google Drive để kiểm tra (lỗi mạng). Vui lòng thử lại.',
         }
       }
@@ -634,6 +642,7 @@ export class LessonsService {
       return {
         accessible: res.ok,
         provider: 'other',
+        checkFailed: !res.ok,
         message: res.ok
           ? 'Liên kết phản hồi OK (không kiểm tra sâu được với nguồn ngoài YouTube/Drive).'
           : `Liên kết trả về mã ${res.status} — có thể học viên không xem được.`,
@@ -642,6 +651,7 @@ export class LessonsService {
       return {
         accessible: false,
         provider: 'other',
+        checkFailed: true,
         message: 'Không kết nối được liên kết video (lỗi mạng hoặc link sai).',
       }
     }

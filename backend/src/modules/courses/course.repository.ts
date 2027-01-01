@@ -105,7 +105,15 @@ export class CourseRepository {
       }
 
       const rows = ((data ?? []) as unknown as CourseCatalogRow[]).map(mapCatalogCourse)
-      return rows.map(hideCatalogLessons)
+      // Đếm bài giảng đã xuất bản theo lessons.course_id — gồm cả bài không thuộc chủ đề nào
+      // (đếm qua topics sẽ bỏ sót những bài này, giống trang chi tiết khóa học)
+      const lessonCountMap = await this.demBaiGiangTheoKhoa(
+        rows.map((row) => row.id),
+        true
+      )
+      return rows.map((row) =>
+        hideCatalogLessons({ ...row, total_lessons: lessonCountMap.get(row.id) ?? row.total_lessons })
+      )
     } catch (err) {
       console.error('[CourseRepository] findPublishedCourses unexpected error:', err)
       return []

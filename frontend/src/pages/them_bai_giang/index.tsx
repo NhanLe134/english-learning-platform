@@ -9,6 +9,7 @@ import { QuizBuilderSection, type BuilderQuestion } from './components/QuizBuild
 import { lessonApi } from './services/lessonApi'
 import { useAuth } from '../auth/auth-context'
 import { managementPath } from '../quan_ly_nguoi_dung/managementArea'
+import { checkLessonVideo } from './videoCheck'
 
 /**
  * Trang "Thêm bài giảng & Bài tập tương tác".
@@ -34,6 +35,8 @@ export default function ThemBaiGiangPage() {
   const [videoSource, setVideoSource] = useState<VideoSource>('youtube')
   const [videoError, setVideoError] = useState<string | null>(null)
   const [videoSuccess, setVideoSuccess] = useState<string | null>(null)
+  const [videoWarning, setVideoWarning] = useState<string | null>(null)
+  const [checkingVideo, setCheckingVideo] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -89,13 +92,32 @@ export default function ThemBaiGiangPage() {
     }
   }
 
-  // Kiểm tra định dạng liên kết (validate tại chỗ — chọn phương án Unlisted
-  // YouTube / Drive "Bất kỳ ai có liên kết"; endpoint /check-video vẫn giữ
-  // trong backend nếu sau này muốn bật kiểm tra sâu)
-  function handleValidateVideo() {
+  // Kiểm tra link thật qua máy chủ: YouTube (oEmbed) / Google Drive (chia sẻ công khai).
+  // Trả về "blocked" khi chắc chắn học viên KHÔNG phát được video.
+  async function verifyVideoLink(): Promise<'ok' | 'blocked' | 'warning' | 'invalid'> {
     const err = validateVideoUrl()
     setVideoError(err)
-    setVideoSuccess(err ? null : '✓ Định dạng liên kết hợp lệ. Nhớ đặt video ở chế độ Unlisted (YouTube) hoặc "Bất kỳ ai có liên kết" (Drive) rồi lưu bài giảng.')
+    setVideoSuccess(null)
+    setVideoWarning(null)
+    if (err) return 'invalid'
+    setCheckingVideo(true)
+    try {
+      const result = await checkLessonVideo(
+        videoUrl.trim(),
+        accessToken,
+        async () => (await refreshSession()).accessToken
+      )
+      if (result.status === 'ok') setVideoSuccess(`✓ ${result.message}`)
+      else if (result.status === 'warning') setVideoWarning(`⚠ ${result.message}`)
+      else setVideoError(`✗ ${result.message}`)
+      return result.status
+    } finally {
+      setCheckingVideo(false)
+    }
+  }
+
+  function handleValidateVideo() {
+    void verifyVideoLink()
   }
 
   // Lưu bài giảng (status: draft hoặc published) — quiz (nếu có) được lưu CÙNG request
@@ -113,6 +135,19 @@ export default function ThemBaiGiangPage() {
       setVideoSuccess(null)
       setFormError(videoErr)
       return
+    }
+    // Kiểm tra lại link trước khi lưu: video chắc chắn không phát được thì chặn xuất bản,
+    // còn lưu nháp vẫn cho phép (sau khi xác nhận) để sửa quyền video sau.
+    const videoStatus = await verifyVideoLink()
+    if (videoStatus === 'blocked') {
+      if (status === 'published') {
+        setFormError('Không thể xuất bản: học viên sẽ không phát được video này. Hãy sửa quyền/link video rồi kiểm tra lại, hoặc lưu nháp.')
+        return
+      }
+      const keepDraft = window.confirm(
+        'Video hiện KHÔNG phát được cho học viên (xem lý do dưới ô link video).\n\nVẫn lưu bài giảng vào bản nháp?'
+      )
+      if (!keepDraft) return
     }
     const quiz = buildQuizPayload()
     if (quiz === null && quizQuestions.length > 0) {
@@ -201,7 +236,7 @@ export default function ThemBaiGiangPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || checkingVideo}
                   onClick={() => void handleSave('draft')}
                   className="flex h-[34px] cursor-pointer items-center gap-2 whitespace-nowrap rounded border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-900 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -214,7 +249,7 @@ export default function ThemBaiGiangPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || checkingVideo}
                   onClick={() => void handleSave('published')}
                   className="flex h-[34px] cursor-pointer items-center gap-2 whitespace-nowrap rounded bg-gradient-to-r from-brand-600 to-brand-700 px-3.5 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(200,16,46,0.25)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(200,16,46,0.35)] active:translate-y-0 active:scale-98 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
                 >
@@ -259,11 +294,14 @@ export default function ThemBaiGiangPage() {
                     setVideoUrl(value)
                     setVideoError(null)
                     setVideoSuccess(null)
+                    setVideoWarning(null)
                   }}
                   source={videoSource}
                   onSourceChange={setVideoSource}
                   validationError={videoError ?? undefined}
                   validationSuccess={videoSuccess ?? undefined}
+                  validationWarning={videoWarning ?? undefined}
+                  validating={checkingVideo}
                   onValidate={handleValidateVideo}
                 />
 

@@ -326,7 +326,7 @@ export function AboutPage() {
                   <p className="mt-3 text-sm leading-relaxed text-ink-700">
                     {pillar.description}
                   </p>
-                  <div className="mt-auto flex flex-wrap gap-2 pt-5">
+                  <div className="mt-auto flex flex-col items-start gap-2 pt-5">
                     {pillar.points.map((point) => (
                       <span
                         key={point}
@@ -352,8 +352,9 @@ export function AboutPage() {
               Sẵn Sàng Tìm Thấy <span className="text-brand-100">Giọng Nói</span> Của Bạn?
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/85">
-              Đăng ký học thử miễn phí để được kiểm tra trình độ đầu vào theo chuẩn CEFR
-              và nhận lộ trình cá nhân hóa từ đội ngũ giảng viên của chúng tôi.
+              Hàng trăm học viên đã tìm thấy giọng nói tiếng Anh của riêng mình.
+              <br />
+              Bắt đầu lộ trình của bạn ngay hôm nay.
             </p>
             <a
               href="/course"

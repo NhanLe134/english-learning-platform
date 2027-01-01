@@ -1,4 +1,4 @@
-import { HardDrive, Link2, Video } from 'lucide-react'
+import { HardDrive, Link2, LoaderCircle, Video } from 'lucide-react'
 import { SectionCard } from './SectionCard'
 
 export type VideoSource = 'youtube' | 'drive'
@@ -11,6 +11,10 @@ interface VideoSourceSectionProps {
   validationError?: string
   /** Thông báo hợp lệ (hiển thị màu xanh) */
   validationSuccess?: string
+  /** Cảnh báo không chặn (màu cam) — ví dụ không kiểm tra được do lỗi mạng */
+  validationWarning?: string
+  /** Đang gọi máy chủ kiểm tra link */
+  validating?: boolean
   onValidate: () => void
 }
 
@@ -26,6 +30,8 @@ export function VideoSourceSection({
   onSourceChange,
   validationError,
   validationSuccess,
+  validationWarning,
+  validating = false,
   onValidate,
 }: VideoSourceSectionProps) {
   const tabs: { id: VideoSource; icon: typeof Video; label: string }[] = [
@@ -95,13 +101,17 @@ export function VideoSourceSection({
             <button
               type="button"
               onClick={onValidate}
-              className="flex h-[38px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-slate-200 bg-slate-100 px-4 text-xs font-semibold text-ink-900 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-brand-500"
+              disabled={validating}
+              className="flex h-[38px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-slate-200 bg-slate-100 px-4 text-xs font-semibold text-ink-900 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-wait disabled:opacity-60"
             >
-              Kiểm tra định dạng
+              {validating && <LoaderCircle size={13} className="animate-spin" />}
+              {validating ? 'Đang kiểm tra…' : 'Kiểm tra link'}
             </button>
           </div>
           {validationError ? (
             <p className="text-[11px] font-semibold leading-relaxed text-rose-600">{validationError}</p>
+          ) : validationWarning ? (
+            <p className="text-[11px] font-semibold leading-relaxed text-amber-700">{validationWarning}</p>
           ) : validationSuccess ? (
             <p className="text-[11px] font-semibold leading-relaxed text-emerald-700">{validationSuccess}</p>
           ) : (

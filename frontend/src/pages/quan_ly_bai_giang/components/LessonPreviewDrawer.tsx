@@ -4,6 +4,7 @@ import { ConfirmModal } from '../../daily-word/components/ConfirmModal'
 import { lessonApi, type LessonQuiz, type LessonTopicItem } from '../../them_bai_giang/services/lessonApi'
 import type { BuilderQuestion } from '../../them_bai_giang/components/QuizBuilderSection'
 import { useAuth } from '../../auth/auth-context'
+import { checkLessonVideo } from '../../them_bai_giang/videoCheck'
 
 interface LessonPreviewDrawerProps {
   topicTitle: string
@@ -167,6 +168,7 @@ export function LessonPreviewDrawer({
   const [editVideoUrl, setEditVideoUrl] = useState(lesson.video_url ?? '')
   const [editStatus, setEditStatus] = useState<'draft' | 'published'>(lesson.status)
   const [editSortOrder, setEditSortOrder] = useState(String(lesson.sort_order))
+  const [videoWarning, setVideoWarning] = useState<string | null>(null)
 
   // Nhập lại form mỗi lần chuyển sang chế độ chỉnh sửa (đồng bộ dữ liệu mới nhất)
   useEffect(() => {
@@ -177,13 +179,14 @@ export function LessonPreviewDrawer({
       setEditStatus(lesson.status)
       setEditSortOrder(String(lesson.sort_order))
       setFormError(null)
+      setVideoWarning(null)
     }
   }, [editing, lesson])
 
   const isPublished = lesson.status === 'published'
   const embedUrl = lesson.video_url ? buildEmbedUrl(lesson.video_url) : null
 
-  function handleSaveEdit() {
+  async function handleSaveEdit() {
     if (!editTitle.trim()) {
       setFormError('Vui lòng nhập tiêu đề bài giảng.')
       return
@@ -206,15 +209,40 @@ export function LessonPreviewDrawer({
       return
     }
     setFormError(null)
+    setVideoWarning(null)
     setSaving(true)
-    void onSaveEdit({
-      lessonId: lesson.id,
-      title: editTitle.trim(),
-      description: editDescription.trim() || null,
-      videoUrl: url,
-      status: editStatus,
-      sortOrder,
-    }).finally(() => setSaving(false))
+    try {
+      // Kiểm tra video thật khi đổi link hoặc khi bài ở trạng thái xuất bản
+      if (url !== (lesson.video_url ?? '').trim() || editStatus === 'published') {
+        const check = await checkLessonVideo(
+          url,
+          accessToken,
+          async () => (await refreshSession()).accessToken,
+        )
+        if (check.status === 'blocked') {
+          if (editStatus === 'published') {
+            setFormError(`Không thể xuất bản: học viên sẽ không phát được video này. ${check.message}`)
+            return
+          }
+          const keepDraft = window.confirm(
+            `Video hiện KHÔNG phát được:\n${check.message}\n\nVẫn lưu bài giảng ở trạng thái bản nháp?`,
+          )
+          if (!keepDraft) return
+        } else if (check.status === 'warning') {
+          setVideoWarning(check.message)
+        }
+      }
+      await onSaveEdit({
+        lessonId: lesson.id,
+        title: editTitle.trim(),
+        description: editDescription.trim() || null,
+        videoUrl: url,
+        status: editStatus,
+        sortOrder,
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -415,9 +443,15 @@ export function LessonPreviewDrawer({
                 id="edit-lesson-video"
                 type="url"
                 value={editVideoUrl}
-                onChange={(event) => setEditVideoUrl(event.target.value)}
+                onChange={(event) => {
+                  setEditVideoUrl(event.target.value)
+                  setVideoWarning(null)
+                }}
                 className="mt-1.5 h-[38px] w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 font-mono text-xs font-medium text-ink-900 outline-none focus:border-brand-600 focus:bg-white focus:ring-1 focus:ring-brand-600"
               />
+              {videoWarning && (
+                <p className="mt-1.5 text-xs font-semibold text-amber-700">⚠ {videoWarning}</p>
+              )}
             </div>
 
             <div>

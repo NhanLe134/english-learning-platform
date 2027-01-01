@@ -301,6 +301,25 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/lessons/check-video': {
+      get: {
+        tags: ['Lessons'],
+        summary: 'Check whether a lesson video link can be played by students',
+        description:
+          'ADMIN or TEACHER. YouTube links are checked through oEmbed (private, embed-blocked, deleted or wrong links are not accessible). Google Drive links must be shared as "Anyone with the link". Other links get a basic HTTP HEAD check. Response data: { accessible, provider: youtube|drive|other, title?, message, checkFailed? } — checkFailed=true means the result is inconclusive (network error, unexpected status, or a non-YouTube/Drive source) and should only be shown as a warning.',
+        operationId: 'checkLessonVideo',
+        security: adminSecurity,
+        parameters: [
+          { in: 'query', name: 'url', required: true, schema: { type: 'string', format: 'uri' } },
+        ],
+        responses: {
+          '200': jsonResponse('Video check result'),
+          '400': jsonResponse('Missing, invalid or non-public URL', { $ref: '#/components/schemas/ErrorResponse' }),
+          '401': jsonResponse('Authentication required', { $ref: '#/components/schemas/ErrorResponse' }),
+          '403': jsonResponse('ADMIN or TEACHER role required', { $ref: '#/components/schemas/ErrorResponse' }),
+        },
+      },
+    },
     '/api/lessons/lessons/{lessonId}/video-stream-token': {
       post: {
         tags: ['Lessons'],

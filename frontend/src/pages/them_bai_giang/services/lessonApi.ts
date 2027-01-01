@@ -273,12 +273,13 @@ export const lessonApi = {
     url: string,
     accessToken: string | null,
     refreshAccessToken: () => Promise<string>
-  ): Promise<{ accessible: boolean; provider: string; title?: string; message: string }> {
+  ): Promise<{ accessible: boolean; provider: string; title?: string; message: string; checkFailed?: boolean }> {
     return authenticatedRequest<{
       accessible: boolean
       provider: string
       title?: string
       message: string
+      checkFailed?: boolean
     }>(
       `/check-video?url=${encodeURIComponent(url)}`,
       { method: 'GET' },

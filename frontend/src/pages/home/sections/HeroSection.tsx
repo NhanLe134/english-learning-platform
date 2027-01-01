@@ -27,13 +27,13 @@ export function HeroSection() {
               href="/course"
               className="rounded-xl bg-brand-600 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-brand-700"
             >
-              Nhận chương trình học ngay
+              Tham khảo các khoá học
             </a>
             <a
               href="#workshop"
               className="rounded-xl bg-brand-50 px-6 py-3 text-sm font-medium text-brand-600 transition-colors hover:bg-brand-100"
             >
-              Tham gia đào tạo trực tuyến
+              Tham gia lớp học trực tuyến
             </a>
           </div>
 

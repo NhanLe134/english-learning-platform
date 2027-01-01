@@ -51,13 +51,6 @@ function CourseCard({ course }: { course: CourseReference }) {
     return <Clock3 size={15} />
   }
 
-  const instructorInitials = course.instructor
-    .trim()
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(-2)
-    .join('')
-
   const price = `${course.price.toLocaleString('vi-VN')}đ`
   const originalPrice = `${course.originalPrice.toLocaleString('vi-VN')}đ`
 
@@ -91,12 +84,6 @@ function CourseCard({ course }: { course: CourseReference }) {
                 </li>
               ))}
             </ul>
-          )}
-          {course.instructor && course.instructor.trim() && (
-            <div className="public-course-instructor-row">
-              <span className="public-course-instructor-avatar" aria-hidden="true">{instructorInitials}</span>
-              <span className="public-course-instructor-name">{course.instructor}</span>
-            </div>
           )}
           <div className="public-course-card-bottom">
             <span className="public-course-price-group">
