@@ -2657,12 +2657,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                         >
                           Làm bài tập{lessonQuiz ? ` (${lessonQuiz.questions.length} câu)` : ''}
                         </button>
-                      ) : (
-                        <span
-                          className="flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-sm px-3 py-1 text-xs font-medium text-white/85"
-                          title="Bài kiểm tra chỉ tự động mở khi bạn xem hết video"
-                        > </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 )}

@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../auth/auth-context'
 import { uploadImageFile } from '../../services/uploadApi'
 import { Sidebar } from '../quan_ly_nguoi_dung/components/Sidebar'
+import { ConfirmModal } from '../daily-word/components/ConfirmModal'
 import { TopHeader } from '../quan_ly_nguoi_dung/components/TopHeader'
 import {
   ebookApi,
@@ -56,6 +57,9 @@ export function AdminEbooksPage() {
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const [editing, setEditing] = useState<EbookRecord | null | 'new'>(null)
+  const [deleteTarget, setDeleteTarget] = useState<EbookRecord | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [coverUrl, setCoverUrl] = useState('')
@@ -187,17 +191,19 @@ export function AdminEbooksPage() {
     }
   }
 
-  const handleDelete = async (item: EbookRecord) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa Ebook "${item.title}"?`)) return
+  const handleDelete = async () => {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
+    setDeleteError('')
     try {
-      await ebookApi.deleteAdmin(item.id, accessToken, refreshToken)
+      await ebookApi.deleteAdmin(deleteTarget.id, accessToken, refreshToken)
+      setDeleteTarget(null)
       setBanner({ type: 'success', text: 'Đã xóa Ebook.' })
       await loadData()
     } catch (err) {
-      setBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Không xóa được Ebook.',
-      })
+      setDeleteError(err instanceof Error ? err.message : 'Không xóa được Ebook.')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -293,7 +299,10 @@ export function AdminEbooksPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(item)}
+                        onClick={() => {
+                          setDeleteError('')
+                          setDeleteTarget(item)
+                        }}
                         className={`${btnSecondary} hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600`}
                       >
                         <Trash2 size={13} /> Xóa
@@ -351,6 +360,30 @@ export function AdminEbooksPage() {
           )}
         </main>
       </div>
+
+      {deleteTarget && (
+        <dialog
+          ref={dialog => { if (dialog && !dialog.open) dialog.showModal() }}
+          aria-label="Xác nhận xóa Ebook"
+          className="bg-transparent p-0 break-words backdrop:bg-transparent"
+          onCancel={event => {
+            event.preventDefault()
+            if (!deleting) setDeleteTarget(null)
+          }}
+        >
+          <ConfirmModal
+            open
+            danger
+            title="Xác nhận xóa Ebook"
+            message={`Bạn có chắc muốn xóa Ebook “${deleteTarget.title}”? Các đơn hàng liên quan cũng sẽ bị xóa. Thao tác này không thể hoàn tác.`}
+            confirmLabel="Xóa Ebook"
+            loading={deleting}
+            error={deleteError}
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={() => void handleDelete()}
+          />
+        </dialog>
+      )}
 
       {editing && (
         <div className={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="ebook-form-title">
@@ -419,7 +452,7 @@ export function AdminEbooksPage() {
 
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-[12px] font-semibold text-ink-700">File Ebook (PDF lưu Supabase Storage / URL)</label>
+                <label className="text-[12px] font-semibold text-ink-700">File Ebook</label>
                 <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-brand-600 hover:text-brand-700">
                   {uploadingPdf ? <LoaderCircle className="size-3 animate-spin" /> : <Plus className="size-3" />}
                   {uploadingPdf ? 'Đang tải PDF...' : 'Tải file PDF (tối đa 50MB)'}

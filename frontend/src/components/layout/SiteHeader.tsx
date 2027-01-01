@@ -154,7 +154,7 @@ export function SiteHeader({ activeTab: explicitActiveTab, brandName = 'Your Eng
         <div className="flex items-center gap-3">
           {user ? (
             <>
-              {/* Chip người dùng đã đăng nhập — thay nút Đăng ký/Đăng nhập cho khách */}
+              {/* Chip người dùng đã đăng nhập */}
               <span
                 className="hidden items-center gap-2 rounded-full border border-gray-200 bg-white py-1 pl-1 pr-3 sm:flex"
                 title={user.email}
@@ -197,32 +197,20 @@ export function SiteHeader({ activeTab: explicitActiveTab, brandName = 'Your Eng
               </button>
             </>
           ) : (
-            <>
-              <a
-                href={isLoginPage ? '/course' : '/register'}
-                className="rounded-full bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-700"
-              >
-                Đăng ký
-              </a>
-
-              {/* Nút hình người - Bấm để chuyển đến trang đăng nhập */}
-              <button
-                type="button"
-                aria-label={
-                  isLoginPage ? 'Đang ở trang đăng nhập' : 'Đăng nhập'
-                }
-                title={isLoginPage ? 'Đang ở trang đăng nhập' : 'Đăng nhập'}
-                onClick={() => void handleAccountClick()}
-                disabled={loggingOut}
-                className={`hidden size-10 items-center justify-center rounded-full border transition-colors sm:flex ${
-                  isLoginPage
-                    ? 'border-brand-600 bg-brand-50 text-brand-600 hover:bg-brand-100'
-                    : 'border-gray-200 text-ink-700 hover:border-brand-600 hover:text-brand-600'
-                }`}
-              >
-                <User className="size-5" />
-              </button>
-            </>
+            <button
+              type="button"
+              aria-label={isLoginPage ? 'Đang ở trang đăng nhập' : 'Đăng nhập'}
+              title={isLoginPage ? 'Đang ở trang đăng nhập' : 'Đăng nhập'}
+              onClick={() => void handleAccountClick()}
+              disabled={loggingOut}
+              className={`hidden size-10 items-center justify-center rounded-full border transition-colors sm:flex ${
+                isLoginPage
+                  ? 'border-brand-600 bg-brand-50 text-brand-600 hover:bg-brand-100'
+                  : 'border-gray-200 text-ink-700 hover:border-brand-600 hover:text-brand-600'
+              }`}
+            >
+              <User className="size-5" />
+            </button>
           )}
 
           {/* Toggle menu mobile */}

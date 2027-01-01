@@ -90,6 +90,36 @@ export class CourseRepository {
     private readonly clientFactory: typeof createSupabaseClient = createSupabaseClient
   ) {}
 
+  async assignedCourseIds(teacherId: string): Promise<string[]> {
+    const client = this.clientFactory()
+    const [primary, shared] = await Promise.all([
+      client.from('courses').select('id').eq('teacher_id', teacherId),
+      client.from('course_teachers').select('course_id').eq('teacher_id', teacherId),
+    ])
+    if (primary.error || shared.error) throw new Error('Không thể tải phân công giảng dạy.')
+    return [...new Set<string>([
+      ...primary.data.map(row => row.id),
+      ...shared.data.map(row => row.course_id),
+    ])]
+  }
+
+  async listTeachingCourses(teacherId: string) {
+    const ids = await this.assignedCourseIds(teacherId)
+    if (!ids.length) return []
+    const { data, error } = await this.clientFactory().from('courses')
+      .select(MANAGED_COURSE_COLUMNS).in('id', ids).order('updated_at', { ascending: false })
+    if (error) throw new Error('Không thể tải khóa học được phân công.', { cause: error })
+    const [lessons, exercises] = await Promise.all([
+      this.demBaiGiangTheoKhoa(ids), this.demBaiTapTheoKhoa(ids),
+    ])
+    return data.map(row => ({
+      ...mapManagedCourse(row),
+      teacher_ids: undefined,
+      lesson_count: lessons.get(row.id) ?? 0,
+      exercise_count: exercises.get(row.id) ?? 0,
+    }))
+  }
+
   async findPublishedCourses(): Promise<CourseCatalogEntry[]> {
     try {
       const { data, error } = await createSupabaseClient()

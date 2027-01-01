@@ -145,7 +145,7 @@ export function CourseDetailPage({ identifier }: { identifier: string }) {
             <section className="course-curriculum" aria-labelledby="course-curriculum-heading">
               <div className="course-detail-section-heading course-curriculum-heading">
                 <div><span>GIÁO TRÌNH CHUYÊN SÂU</span><h2 id="course-curriculum-heading">Nội dung chương trình</h2></div>
-                <p>{modules.length} chủ đề · {course.totalLessons} bài học</p>
+                <p>{course.totalLessons} bài học</p>
               </div>
               {modules.length > 0 ? <div className="course-module-list">
                 {modules.map((module, index) => {
@@ -216,7 +216,6 @@ export function CourseDetailPage({ identifier }: { identifier: string }) {
             <div className="course-preview-art" aria-label={`Khóa học ${course.title}`}>
               {course.thumbnailUrl && <img src={course.thumbnailUrl} alt="" />}
               <div className="course-preview-board"><BookOpen size={42} /><span>{course.category}<br />KHÓA HỌC</span></div>
-              <span className="course-preview-play"><Play size={21} fill="currentColor" /></span>
             </div>
             <div className="course-purchase-prices">
               <strong>{formatCurrency(course.price)}</strong>

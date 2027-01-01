@@ -112,6 +112,8 @@ export interface SpeakingQuestionData {
   points: number
   image_url?: string
   sample_audio_url?: string
+  speaking_text?: string
+  grading_keywords?: string[]
   prompt_note?: string
 }
 
@@ -190,6 +192,8 @@ export interface SpeakingQuestionStudentView {
   points: number
   image_url?: string
   sample_audio_url?: string
+  speaking_text?: string
+  grading_keywords?: string[]
   prompt_note?: string
 }
 
@@ -298,6 +302,8 @@ export interface SpeakingQuestionInput {
   points?: number
   image_url?: string
   sample_audio_url?: string
+  speaking_text?: string
+  grading_keywords?: string[]
   prompt_note?: string
 }
 
@@ -364,6 +370,7 @@ export interface ReorderAnswerSubmission {
 
 export interface SpeakingAnswerSubmission {
   question_id: string
+  transcript?: string
   audio_url: string
 }
 
@@ -388,6 +395,8 @@ export interface SubmitCourseExerciseQuestionResult {
   earned_points: number
   max_points: number
   correct_indices?: number[]
+  correct_pairs?: Record<string, string>
+  correct_tokens?: string[]
   accepted_answers_per_blank?: string[][]
   accepted_answer_translations_per_blank?: string[][]
   correct_answer_translation?: string

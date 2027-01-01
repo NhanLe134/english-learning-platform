@@ -91,6 +91,23 @@ function splitTotalScoreEvenly(totalScore: number, count: number): number[] {
   })
 }
 
+function normalizeSpeech(text: string): string {
+  return text.toLowerCase().replace(/’/g, "'").replace(/[^a-z0-9']+/g, ' ').trim()
+}
+
+function parseSpeakingKeywords(raw: unknown): string[] {
+  if (raw == null) return []
+  if (!Array.isArray(raw)) throw new ExerciseRequestError('Danh sách từ khóa không hợp lệ.', 400)
+  const unique = new Map<string, string>()
+  for (const value of raw) {
+    const label = typeof value === 'string' ? value.trim() : ''
+    const key = normalizeSpeech(label)
+    if (!/[a-z0-9]/.test(key)) throw new ExerciseRequestError('Vui lòng nhập từ khóa tiếng Anh.', 400)
+    if (!unique.has(key)) unique.set(key, label)
+  }
+  return [...unique.values()]
+}
+
 function normalizeBlankAnswer(value: string, caseSensitive: boolean): string {
   const collapsed = value.trim().replace(/\s+/g, ' ')
   return caseSensitive ? collapsed : collapsed.toLowerCase()
@@ -190,6 +207,8 @@ function toStudentDetail(detail: CourseExerciseAdminDetail): CourseExerciseStude
         points: question.points,
         ...(question.image_url ? { image_url: question.image_url } : {}),
         ...(question.sample_audio_url ? { sample_audio_url: question.sample_audio_url } : {}),
+        ...(question.speaking_text ? { speaking_text: question.speaking_text } : {}),
+        ...(question.grading_keywords?.length ? { grading_keywords: question.grading_keywords } : {}),
         ...(question.prompt_note ? { prompt_note: question.prompt_note } : {}),
       }
     }
@@ -571,6 +590,8 @@ export class ExercisesService {
         'audio',
         `Câu hỏi ${index + 1} (audio mẫu)`
       )
+      const speakingText = typeof item.speaking_text === 'string' ? item.speaking_text.trim() : ''
+      const keywords = parseSpeakingKeywords(item.grading_keywords)
       const promptNote =
         typeof item.prompt_note === 'string' && item.prompt_note.trim()
           ? item.prompt_note.trim()
@@ -582,6 +603,8 @@ export class ExercisesService {
         points,
         ...(imageUrl ? { image_url: imageUrl } : {}),
         ...(sampleAudioUrl ? { sample_audio_url: sampleAudioUrl } : {}),
+        ...(speakingText ? { speaking_text: speakingText } : {}),
+        ...(keywords.length ? { grading_keywords: keywords } : {}),
         ...(promptNote ? { prompt_note: promptNote } : {}),
       }
     }
@@ -998,6 +1021,7 @@ export class ExercisesService {
     const perQuestionPoints =
       totalQuestions > 0 ? Math.round((DEFAULT_EXERCISE_MAX_SCORE / totalQuestions) * 100) / 100 : 0
     let correctCount = 0
+    let partialCredit = 0
 
     for (const question of exercise.questions) {
       const given = answersByQuestionId.get(question.id)
@@ -1088,18 +1112,21 @@ export class ExercisesService {
           }
         }
 
-        const isCorrect =
-          question.pairs.length > 0 &&
-          question.pairs.every((pair) => submittedPairs[pair.id] === pair.right_id)
-
-        const questionEarned = isCorrect ? perQuestionPoints : 0
+        const correctPairs = question.pairs.filter(
+          (pair) => submittedPairs[pair.id] === pair.right_id
+        ).length
+        const credit = question.pairs.length ? correctPairs / question.pairs.length : 0
+        const isCorrect = credit === 1
+        const questionEarned = Math.round((maxPoints * credit * 100) / totalQuestions) / 100
         if (isCorrect) correctCount += 1
+        else partialCredit += credit
 
         storedAnswerPayloads.set(question.id, { matching_pairs: submittedPairs })
         results.push({
           question_id: question.id,
           question_type: 'matching',
           is_correct: isCorrect,
+          correct_pairs: Object.fromEntries(question.pairs.map(pair => [pair.id, pair.right_id])),
           earned_points: questionEarned,
           max_points: perQuestionPoints,
         })
@@ -1111,25 +1138,15 @@ export class ExercisesService {
           ...(transcript ? { transcript } : {}),
         })
 
-        if (transcript) {
-          const expectedWords = question.content
-            .toLowerCase()
-            .replace(/[^a-z0-9'\s]/gi, ' ')
-            .split(/\s+/)
-            .filter(Boolean)
-          const spokenSet = new Set(
-            transcript
-              .toLowerCase()
-              .replace(/[^a-z0-9'\s]/gi, ' ')
-              .split(/\s+/)
-              .filter(Boolean)
-          )
-          const matchedCount = expectedWords.filter((w) => spokenSet.has(w)).length
-          const scorePercent =
-            expectedWords.length > 0 ? Math.round((matchedCount / expectedWords.length) * 100) : 0
-          const earnedPoints = Math.round((scorePercent / 100) * perQuestionPoints * 100) / 100
-          const isCorrect = scorePercent >= 70
+        const keywords = question.grading_keywords ?? []
+        const spoken = normalizeSpeech(transcript)
+        if (audioUrl && spoken && keywords.length) {
+          const matched = keywords.filter(word => (' ' + spoken + ' ').includes(' ' + normalizeSpeech(word) + ' ')).length
+          const credit = matched / keywords.length
+          const earnedPoints = Math.round((maxPoints * credit * 100) / totalQuestions) / 100
+          const isCorrect = matched === keywords.length
           if (isCorrect) correctCount += 1
+          else partialCredit += credit
           results.push({
             question_id: question.id,
             question_type: 'speaking',
@@ -1185,17 +1202,17 @@ export class ExercisesService {
           question_id: question.id,
           question_type: 'reorder',
           is_correct: isCorrect,
+          correct_tokens: question.correct_tokens,
           earned_points: questionEarned,
           max_points: perQuestionPoints,
         })
       }
     }
 
-    const earnedPoints =
-      totalQuestions > 0
-        ? Math.round((correctCount / totalQuestions) * DEFAULT_EXERCISE_MAX_SCORE * 100) / 100
-        : 0
-    const scorePercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0
+    // Keep fractional credit unrounded until the final score is calculated.
+    const scoreRatio = totalQuestions > 0 ? (correctCount + partialCredit) / totalQuestions : 0
+    const earnedPoints = Math.round(scoreRatio * maxPoints * 100) / 100
+    const scorePercent = Math.round(scoreRatio * 100)
     const passed = results.length > 0 && scorePercent >= 60
 
     let attemptSaved = false

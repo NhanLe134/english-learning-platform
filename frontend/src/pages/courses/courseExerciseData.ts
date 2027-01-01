@@ -93,6 +93,8 @@ export interface SpeakingQuestion extends BaseExerciseQuestion {
   type: 'speaking'
   imageUrl?: string
   sampleAudioUrl?: string
+  speakingText?: string
+  gradingKeywords?: string[]
   promptNote?: string
 }
 
@@ -138,7 +140,13 @@ export interface CourseExerciseSet {
   questions: CourseExerciseQuestion[]
 }
 
+export type SubmittedReview =
+  | { type: 'word_order'; question: WordOrderQuestion; ordered: string[]; correct?: string[] }
+  | { type: 'matching'; question: MatchingQuestion; pairs: Record<string, string>; correct?: Record<string, string> }
+  | { type: 'speaking'; question: SpeakingQuestion; audioUrl?: string; transcript?: string }
+
 export interface GradedQuestionResult {
+  review?: SubmittedReview
   questionId: string
   questionNumber: number
   type: CourseExerciseQuestionType
@@ -327,8 +335,12 @@ function mapApiQuestion(q: ApiExerciseQuestion): CourseExerciseQuestion | null {
       points: Number(q.points) || 10,
       imageUrl: q.image_url,
       sampleAudioUrl: q.sample_audio_url,
+      speakingText: q.speaking_text,
+      gradingKeywords: q.grading_keywords,
       promptNote: q.prompt_note,
-      hint: 'Nhấn Bắt đầu ghi âm và có thể thu lại không giới hạn số lần trước khi nộp.',
+      hint: q.grading_keywords?.length
+        ? 'Sau khi dừng ghi âm, bạn sẽ thấy lời nói đã nhận diện. Các từ khớp được tô xanh.'
+        : 'Nhấn Bắt đầu ghi âm và có thể thu lại không giới hạn số lần trước khi nộp.',
     }
   }
 
@@ -457,6 +469,7 @@ export function buildApiSubmissionAnswers(
       return {
         question_id: q.id,
         audio_url: map.audioUrl ?? '',
+        ...(q.gradingKeywords?.length && map.transcript ? { transcript: map.transcript } : {}),
       }
     }
 
@@ -481,11 +494,22 @@ export function buildApiSubmissionAnswers(
 
 export function mapSubmitResultToSummary(
   questions: CourseExerciseQuestion[],
-  apiResult: SubmitExerciseResult
+  apiResult: SubmitExerciseResult,
+  submitted: ExerciseSubmissionAnswer[]
 ): GradedExerciseSummary {
   const resultMap = new Map(apiResult.results.map((r) => [r.question_id, r]))
+  const answerMap = new Map(submitted.map(answer => [answer.question_id, answer]))
   const results: GradedQuestionResult[] = questions.map((question, idx) => {
     const serverRes = resultMap.get(question.id)
+    const answer = answerMap.get(question.id)
+    let review: SubmittedReview | undefined
+    if (question.type === 'word_order') {
+      review = { type: question.type, question, ordered: answer?.ordered_tokens ?? [], correct: serverRes?.correct_tokens }
+    } else if (question.type === 'matching') {
+      review = { type: question.type, question, pairs: answer?.matching_pairs ?? {}, correct: serverRes?.correct_pairs }
+    } else if (question.type === 'speaking') {
+      review = { type: question.type, question, audioUrl: answer?.audio_url, transcript: answer?.transcript }
+    }
 
     // Dựng nội dung đáp án đúng (Anh – Việt) để học viên xem lại sau khi nộp
     let correctAnswerEn: string | undefined
@@ -514,6 +538,7 @@ export function mapSubmitResultToSummary(
 
     return {
       questionId: question.id,
+      review,
       questionNumber: idx + 1,
       type: question.type,
       prompt: question.prompt,

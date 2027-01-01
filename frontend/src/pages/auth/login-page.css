@@ -1233,40 +1233,6 @@ html:has(.login-page) {
   font-size: 13px;
 }
 
-.login-security {
-  display: flex;
-  min-height: 39px;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 28px;
-  border-radius: 8px;
-  background: #F9FAFB;
-  color: var(--color-ink-500);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.login-security span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.login-security span:first-child svg {
-  color: #398557;
-}
-
-.login-security span:last-child svg {
-  color: var(--color-brand-600);
-}
-
-.login-security i {
-  color: var(--color-ink-400);
-  font-style: normal;
-}
-
 @media (min-width: 1500px) {
   .login-shell {
     min-height: min(820px, calc(100dvh - 96px));
@@ -1356,10 +1322,6 @@ html:has(.login-page) {
   .login-card {
     width: min(100%, 430px);
   }
-
-  .login-security {
-    margin-top: 25px;
-  }
 }
 
 @media (max-width: 380px) {
@@ -1374,10 +1336,5 @@ html:has(.login-page) {
 
   .login-form-panel {
     padding-inline: 20px;
-  }
-
-  .login-security {
-    gap: 8px;
-    font-size: 10px;
   }
 }

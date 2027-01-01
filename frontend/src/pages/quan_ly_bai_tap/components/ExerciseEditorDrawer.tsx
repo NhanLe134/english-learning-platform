@@ -39,6 +39,7 @@ import { MultipleChoiceMediaEditor } from './MultipleChoiceMediaEditor'
 import {
   createLocalId,
   shuffleTokens,
+  parseKeywordInput,
   splitSentenceTokens,
   type MatchingPairItem as DraftMatchingPair,
 } from '../tao_bai_tap/types'
@@ -135,6 +136,8 @@ interface DraftSpeakingQuestion {
   points: string
   image_url?: string
   sample_audio_url?: string
+  speakingText: string
+  keywordInput: string
   prompt_note: string
   sectionId?: string
 }
@@ -223,6 +226,8 @@ function createEmptySpeakingDraft(seed: number): DraftSpeakingQuestion {
     question_type: 'speaking',
     content: '',
     points: '1',
+    speakingText: '',
+    keywordInput: '',
     prompt_note: '',
   }
 }
@@ -296,6 +301,8 @@ function toDraftQuestions(detail: CourseExerciseDetail | null): DraftQuestion[] 
         points: String(q.points ?? 1),
         image_url: q.image_url,
         sample_audio_url: q.sample_audio_url,
+        speakingText: q.speaking_text ?? '',
+        keywordInput: q.grading_keywords?.join(', ') ?? '',
         prompt_note: q.prompt_note ?? '',
       }
     }
@@ -628,6 +635,8 @@ export function ExerciseEditorDrawer({
             question_type: 'speaking',
             content: q.content,
             points: q.points,
+            speakingText: '',
+            keywordInput: '',
             prompt_note: '',
           }
         }
@@ -858,7 +867,7 @@ export function ExerciseEditorDrawer({
         })
       } else if (q.question_type === 'speaking') {
         if (!q.content.trim()) {
-          setValidationError(`Câu hỏi ${i + 1}: vui lòng nhập đề bài / câu hỏi Speaking.`)
+          setValidationError(`Câu hỏi ${i + 1}: vui lòng nhập tên câu hỏi Speaking.`)
           return
         }
         normalizedQuestions.push({
@@ -867,6 +876,8 @@ export function ExerciseEditorDrawer({
           points,
           ...(q.image_url?.trim() ? { image_url: q.image_url.trim() } : {}),
           ...(q.sample_audio_url?.trim() ? { sample_audio_url: q.sample_audio_url.trim() } : {}),
+          speaking_text: q.speakingText.trim(),
+          grading_keywords: parseKeywordInput(q.keywordInput),
           ...(q.prompt_note.trim() ? { prompt_note: q.prompt_note.trim() } : {}),
         })
       } else if (q.question_type === 'writing') {
@@ -1261,7 +1272,7 @@ export function ExerciseEditorDrawer({
                         <label className="text-xs font-bold text-ink-900">
                           {question.question_type === 'matching'
                             ? 'Tiêu đề / hướng dẫn câu nối'
-                            : 'Nội dung câu hỏi'}{' '}
+                            : question.question_type === 'speaking' ? 'Tên câu hỏi' : 'Nội dung câu hỏi'}{' '}
                           {question.question_type !== 'matching' && (
                             <span className="text-brand-600">*</span>
                           )}
@@ -1356,6 +1367,8 @@ export function ExerciseEditorDrawer({
                         label: question.content,
                         imageUrl: question.image_url,
                         sampleAudioUrl: question.sample_audio_url,
+                        speakingText: question.speakingText,
+                        keywordInput: question.keywordInput,
                         promptNote: question.prompt_note,
                       }}
                       onChange={(updated) =>
@@ -1365,6 +1378,8 @@ export function ExerciseEditorDrawer({
                                 ...q,
                                 image_url: updated.imageUrl,
                                 sample_audio_url: updated.sampleAudioUrl,
+                                speakingText: updated.speakingText,
+                                keywordInput: updated.keywordInput,
                                 prompt_note: updated.promptNote,
                               }
                             : q

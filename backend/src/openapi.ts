@@ -131,6 +131,97 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/grading/queue': {
+      get: {
+        tags: ['Grading'],
+        summary: 'List latest submissions in accessible courses',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': jsonResponse('Success'),
+          '401': errorResponses['401'],
+          '403': { description: 'Admin or assigned teacher required' },
+        },
+      },
+    },
+    '/api/grading/courses/{courseId}/exercises/{exerciseId}/overview': {
+      get: {
+        tags: ['Grading'],
+        summary: 'View submission statistics for a course exercise',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'courseId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'exerciseId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': jsonResponse('Success'),
+          '401': errorResponses['401'],
+          '403': { description: 'Admin or assigned teacher required' },
+          '400': errorResponses['400'],
+          '404': { description: 'Resource not found' },
+        },
+      },
+    },
+    '/api/grading/submissions/{submissionId}/review': {
+      post: {
+        tags: ['Grading'],
+        summary: 'Grade a submission or request revision',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'submissionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', required: ['score'],
+            properties: { score: { type: 'number', minimum: 0, maximum: 100 }, feedback: { type: 'string' }, action: { type: 'string', enum: ['grade', 'request_revision'] } },
+          } } },
+        },
+        responses: {
+          '200': jsonResponse('Success'),
+          '401': errorResponses['401'],
+          '403': { description: 'Admin or assigned teacher required' },
+          '400': errorResponses['400'],
+          '404': { description: 'Resource not found' },
+        },
+      },
+    },
+    '/api/grading/exercises/{exerciseId}/remind': {
+      post: {
+        tags: ['Grading'],
+        summary: 'Remind students of an exercise. Teachers can only contact enrolled students.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'exerciseId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', required: ['student_ids'],
+            properties: { student_ids: { type: 'array', items: { type: 'string', format: 'uuid' } }, message: { type: 'string' } },
+          } } },
+        },
+        responses: {
+          '200': jsonResponse('Success'),
+          '401': errorResponses['401'],
+          '403': { description: 'Admin or assigned teacher required' },
+          '400': errorResponses['400'],
+          '404': { description: 'Resource not found' },
+        },
+      },
+    },
+    '/api/courses/teaching': {
+      get: {
+        tags: ['Courses'],
+        operationId: 'listTeachingCourses',
+        summary: 'Primary and co-taught courses with lesson and standalone exercise counts',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': jsonResponse('Assigned courses', { $ref: '#/components/schemas/TeachingCoursesResponse' }),
+          '401': { description: 'Authentication required' },
+          '403': { description: 'Teacher role required' },
+        },
+      },
+    },
     '/api/courses/my-courses': {
       get: {
         tags: ['Courses'],
@@ -633,7 +724,7 @@ export const openApiDocument = {
         ],
         requestBody: jsonBody('SubmitCourseExerciseRequest'),
         responses: {
-          '200': jsonResponse('Auto-graded exercise result'),
+          '200': jsonResponse('Auto-graded exercise result', { $ref: '#/components/schemas/SubmitCourseExerciseResponse' }),
           '400': jsonResponse('Validation error', { $ref: '#/components/schemas/ErrorResponse' }),
           '401': jsonResponse('Unauthorized', { $ref: '#/components/schemas/ErrorResponse' }),
           '403': jsonResponse('Forbidden', { $ref: '#/components/schemas/ErrorResponse' }),
@@ -1478,6 +1569,8 @@ export const openApiDocument = {
               'total_lessons', 'status', 'teacher_id', 'created_at', 'updated_at',
             ],
             properties: {
+              lesson_count: { type: 'integer' },
+              exercise_count: { type: 'integer' },
               id: { type: 'string', format: 'uuid' },
               title: { type: 'string', maxLength: 200 },
               slug: { type: 'string', maxLength: 180 },
@@ -1493,6 +1586,13 @@ export const openApiDocument = {
               teacher_id: { type: 'string', format: 'uuid' },
               created_at: { type: 'string', format: 'date-time' },
               updated_at: { type: 'string', format: 'date-time' },
+            },
+          },
+          TeachingCoursesResponse: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              data: { type: 'array', items: { $ref: '#/components/schemas/ManagedCourse' } },
             },
           },
           ManagedCourseResponse: {
@@ -1963,11 +2063,15 @@ export const openApiDocument = {
               type: 'object',
               required: ['question_type', 'content'],
               properties: {
-                question_type: { type: 'string', enum: ['multiple_choice', 'fill_blank', 'matching', 'reorder', 'writing'] },
+                question_type: { type: 'string', enum: ['multiple_choice', 'fill_blank', 'matching', 'reorder', 'speaking', 'writing'] },
                 content: { type: 'string' },
                 points: { type: 'number', minimum: 0.01, maximum: 100, default: 1 },
                 image_url: { type: 'string', description: 'Optional Cloudinary/HTTP image URL (multiple_choice / writing prompt attachment)' },
                 audio_url: { type: 'string', description: 'Optional audio URL (multiple_choice / fill_blank; Google Drive share link or direct URL)' },
+                speaking_text: { type: 'string', description: 'Speaking prompt below the question title (content).' },
+                prompt_note: { type: 'string', description: 'Optional cue card excluded from scoring.' },
+                sample_audio_url: { type: 'string' },
+                grading_keywords: { type: 'array', items: { type: 'string' }, description: 'Visible Speaking words or phrases. Each distinct entry carries equal credit. Omit for teacher review.' },
                 allow_multiple: { type: 'boolean', default: false },
                 options: { type: 'array', items: { type: 'string' } },
                 correct_indices: { type: 'array', items: { type: 'integer', minimum: 0 } },
@@ -1990,6 +2094,46 @@ export const openApiDocument = {
           },
         },
       },
+      SubmitCourseExerciseResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean' },
+          data: {
+            type: 'object',
+            properties: {
+              exercise_id: { type: 'string', format: 'uuid' },
+              total_questions: { type: 'integer' },
+              correct_count: { type: 'integer' },
+              score_percent: { type: 'number' },
+              earned_points: { type: 'number' },
+              max_points: { type: 'number' },
+              passed: { type: 'boolean' },
+              attempt_saved: { type: 'boolean' },
+              results: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    question_id: { type: 'string' },
+                    question_type: { type: 'string' },
+                    is_correct: { type: 'boolean' },
+                    pending_review: { type: 'boolean' },
+                    earned_points: { type: 'number' },
+                    max_points: { type: 'number' },
+                    correct_pairs: { type: 'object', additionalProperties: { type: 'string' }, description: 'Matching answer key by left and right item ID, returned after submission.' },
+                    correct_tokens: { type: 'array', items: { type: 'string' }, description: 'Correct sequence for a reorder question after submission.' },
+                    correct_indices: { type: 'array', items: { type: 'integer' } },
+                    accepted_answers_per_blank: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+                    accepted_answer_translations_per_blank: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+                    correct_answer_translation: { type: 'string' },
+                    word_count: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       SubmitCourseExerciseRequest: {
         type: 'object',
         required: ['answers'],
@@ -2003,6 +2147,10 @@ export const openApiDocument = {
                 question_id: { type: 'string', format: 'uuid' },
                 selected_indices: { type: 'array', items: { type: 'integer', minimum: 0 } },
                 blank_answers: { type: 'array', items: { type: 'string' } },
+                matching_pairs: { type: 'object', additionalProperties: { type: 'string' } },
+                ordered_tokens: { type: 'array', items: { type: 'string' } },
+                audio_url: { type: 'string', description: 'Speaking recording URL.' },
+                transcript: { type: 'string', description: 'Browser transcript. Missing transcript, recording or keywords triggers teacher review.' },
                 text_content: { type: 'string', description: 'writing: essay text; creates a pending_review submission for teacher grading' },
               },
             },

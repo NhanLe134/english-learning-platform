@@ -15,6 +15,25 @@ export class CourseController {
     }
   }
 
+  async listTeachingCourses(
+    _request: Request,
+    response: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = response.locals.authUser as { id?: string } | undefined
+      if (!user?.id) {
+        response.status(401).json({ success: false, message: 'Unauthorized' })
+        return
+      }
+      const courses = await courseService.listTeachingCourses(user.id)
+      response.setHeader('Cache-Control', 'private, no-store, max-age=0')
+      response.status(200).json({ success: true, data: courses })
+    } catch (error) {
+      this.handleError(error, response, next)
+    }
+  }
+
   async getMyEnrolledCourses(
     _request: Request,
     response: Response,

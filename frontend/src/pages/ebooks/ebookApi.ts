@@ -99,6 +99,14 @@ async function authFetch<T>(
   return json
 }
 
+export class ReaderSessionExpiredError extends Error {}
+
+// The signed token identifies the book. Open it on this frontend, even on a different dev port.
+export function ebookReaderPath(readerUrl: string): string {
+  const token = new URL(readerUrl, window.location.origin).searchParams.get('token')
+  return token ? `/ebooks/read?token=${encodeURIComponent(token)}` : '/ebooks/read'
+}
+
 export const ebookApi = {
   async listPublic(): Promise<PublicEbookItem[]> {
     const res = await fetch(`${API_BASE_URL}/ebooks`)
@@ -405,6 +413,7 @@ export const ebookApi = {
       } catch {
         // Ignore non-JSON error body
       }
+      if (res.status === 401) throw new ReaderSessionExpiredError(msg)
       throw new Error(msg)
     }
     return res.arrayBuffer()

@@ -18,6 +18,7 @@ import { SiteFooter } from '../../components/layout/SiteFooter'
 import { useAuth } from '../auth/auth-context'
 import {
   ebookApi,
+  ebookReaderPath,
   type ClaimEbookResult,
   type PublicEbookItem,
 } from './ebookApi'
@@ -432,13 +433,13 @@ export function EbooksPage() {
                         </div>
                         {paidConfirmedUrl && (
                           <a
-                            href={paidConfirmedUrl}
+                            href={ebookReaderPath(paidConfirmedUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 text-sm font-bold text-white transition-colors hover:bg-brand-700"
                           >
                             <ExternalLink className="size-4" />
-                            Mở đọc / Tải ebook ngay
+                            Mở đọc Ebook ngay
                           </a>
                         )}
                       </>
@@ -583,13 +584,13 @@ export function EbooksPage() {
                     </div>
                     {claimResult.reader_url && (
                       <a
-                        href={claimResult.reader_url}
+                      href={ebookReaderPath(claimResult.reader_url)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 text-sm font-bold text-white transition-colors hover:bg-brand-700"
                       >
                         <ExternalLink className="size-4" />
-                        Mở đọc / Tải ebook ngay
+                        Mở đọc Ebook ngay
                       </a>
                     )}
                     <button

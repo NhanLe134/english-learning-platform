@@ -74,6 +74,10 @@ export class CourseService {
     }
   }
 
+  listTeachingCourses(teacherId: string) {
+    return this.repository.listTeachingCourses(teacherId)
+  }
+
   async listManagedCourses(query: Record<string, unknown>): Promise<ManagedCoursePage> {
     return this.repository.findCourses(this.parseCourseListQuery(query))
   }

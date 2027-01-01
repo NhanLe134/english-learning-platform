@@ -9,6 +9,10 @@ coursesRouter.get('/catalog', (request, response, next) =>
   courseController.listPublishedCourses(request, response, next)
 )
 
+coursesRouter.get('/teaching', authenticate, authorize('TEACHER'), (request, response, next) =>
+  courseController.listTeachingCourses(request, response, next)
+)
+
 coursesRouter.get('/my-courses', authenticate, authorize('STUDENT'), (request, response, next) =>
   courseController.getMyEnrolledCourses(request, response, next)
 )

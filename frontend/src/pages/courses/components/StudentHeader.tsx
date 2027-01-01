@@ -24,6 +24,23 @@ interface StudentHeaderProps {
   activePage?: StudentNavActivePage
 }
 
+function studentNotificationLink(item: NotificationItem) {
+  if (!item.link || !item.link.startsWith('/')) return null
+  const url = new URL(item.link, window.location.origin)
+  if (url.origin !== window.location.origin) return null
+
+  // Older exercise notifications stored only /<course-slug>/exercises.
+  const legacy = url.pathname.match(/^\/([^/]+)\/exercises\/?$/)
+  if (legacy && ['grading_completed', 'revision_requested', 'exercise_reminder'].includes(item.type)) {
+    url.pathname = `/student/courses/${legacy[1]}/exercises`
+    const separator = item.title.indexOf(':')
+    if (!url.searchParams.has('exerciseId') && separator >= 0) {
+      url.searchParams.set('exerciseTitle', item.title.slice(separator + 1).trim())
+    }
+  }
+  return url.href
+}
+
 function formatNotificationTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime()
   const minutes = Math.floor(diffMs / 60_000)
@@ -96,6 +113,16 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
     } catch {
       // ignore
     }
+  }
+
+  const openNotification = async (item: NotificationItem) => {
+    const link = studentNotificationLink(item)
+    if (link) {
+      setShowNotifications(false)
+      setDrawerOpen(false)
+    }
+    await handleMarkOneRead(item)
+    if (link) window.location.assign(link)
   }
 
   const displayName = user?.fullName || student?.name || 'Học viên'
@@ -235,13 +262,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
                         <button
                           type="button"
                           key={n.id}
-                          onClick={() => {
-                            void handleMarkOneRead(n)
-                            if (n.link) {
-                              setShowNotifications(false)
-                              window.location.assign(n.link)
-                            }
-                          }}
+                          onClick={() => void openNotification(n)}
                           className={`p-2.5 rounded-xl text-left transition-colors ${
                             n.is_read ? 'bg-gray-50' : 'bg-brand-50/70'
                           }`}
@@ -482,13 +503,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
                         className={`student-drawer-notification-item ${
                           item.is_read ? '' : 'unread'
                         }`}
-                        onClick={() => {
-                          void handleMarkOneRead(item)
-                          if (item.link) {
-                            setDrawerOpen(false)
-                            window.location.assign(item.link)
-                          }
-                        }}
+                        onClick={() => void openNotification(item)}
                       >
                         <div className="student-drawer-notification-top">
                           <span className="student-drawer-notification-title">{item.title}</span>

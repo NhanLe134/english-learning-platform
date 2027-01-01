@@ -220,6 +220,62 @@ describe('ExercisesService', () => {
     assert.equal(savedAttempt, false)
   })
 
+  it('awards equal credit per matching pair and saves the weighted attempt percentage', async () => {
+    const exercise = makeSampleExercise()
+    exercise.questions.splice(2, 1, {
+      id: 'match', sort_order: 3, question_type: 'matching', content: 'Match', points: 2.5,
+      pairs: ['a', 'b', 'c', 'd'].map((id) => ({
+        id, right_id: id.toUpperCase(), left: id, right: id.toUpperCase(),
+      })),
+    }, {
+      id: 'order', sort_order: 4, question_type: 'reorder', content: 'Order', points: 2.5,
+      sentence: 'I run', split_mode: 'word', correct_tokens: ['I', 'run'],
+    })
+    exercise.question_count = 4
+    exercise.max_score = 10
+    let savedPercent = -1
+    const service = new ExercisesService(createFakeRepo({
+      findById: async () => exercise,
+      saveStudentAttempt: async (_exercise, _student, percent) => {
+        savedPercent = percent
+        return true
+      },
+    }))
+    const student = { id: STUDENT_ID, role: 'STUDENT' as const }
+    const detail = await service.getExerciseDetail(EXERCISE_ID, student)
+    assert.ok(!('pairs' in detail.questions[2]!))
+    assert.ok(!('correct_tokens' in detail.questions[3]!))
+    const incorrect = await service.submitCourseExercise(EXERCISE_ID, student, {
+      answers: [{ question_id: 'order', ordered_tokens: ['run', 'I'] }],
+    })
+    assert.equal(incorrect.results[3]?.is_correct, false)
+    assert.deepEqual(incorrect.results[3]?.correct_tokens, ['I', 'run'])
+    for (const [pairs, points, total, percent] of [
+      [{}, 0, 7.5, 75],
+      [{ a: 'B', b: 'A' }, 0, 7.5, 75],
+      [{ a: 'A', extra: 'D' }, 0.63, 8.13, 81],
+      [{ a: 'A', b: 'B', c: 'C' }, 1.88, 9.38, 94],
+      [{ a: 'A', b: 'B', c: 'C', d: 'D' }, 2.5, 10, 100],
+    ] as const) {
+      const result = await service.submitCourseExercise(
+        EXERCISE_ID, { id: STUDENT_ID, role: 'STUDENT' },
+        { answers: [
+          { question_id: 'q-mc-single', selected_indices: [1] },
+          { question_id: 'q-mc-multi', selected_indices: [0, 2, 3] },
+          { question_id: 'order', ordered_tokens: ['I', 'run'] },
+          { question_id: 'match', matching_pairs: pairs },
+        ] }
+      )
+      assert.equal(result.results[2]?.earned_points, points)
+      assert.deepEqual(result.results[2]?.correct_pairs, { a: 'A', b: 'B', c: 'C', d: 'D' })
+      assert.equal(result.results[2]?.is_correct, points === 2.5)
+      assert.equal(result.correct_count, points === 2.5 ? 4 : 3)
+      assert.equal(result.earned_points, total)
+      assert.equal(result.score_percent, percent)
+      assert.equal(savedPercent, percent)
+    }
+  })
+
   it('hides correct answers when student requests published exercise detail', async () => {
     const service = new ExercisesService(createFakeRepo())
     const detail = await service.getExerciseDetail(EXERCISE_ID, {
@@ -561,6 +617,48 @@ describe('ExercisesService', () => {
     if (q2?.question_type === 'reorder') {
       assert.equal(q2.image_url, undefined)
       assert.equal(q2.audio_url, undefined)
+    }
+  })
+
+  it('keeps the speaking prompt separate and awards equal credit per distinct keyword', async () => {
+    const exercise = makeSampleExercise()
+    const student = { id: STUDENT_ID, role: 'STUDENT' } as const
+    const service = new ExercisesService(createFakeRepo({
+      createForCourse: async (_course, _owner, input) => {
+        const q = input.questions[0]!
+        assert.equal(q.question_type, 'speaking')
+        exercise.questions = [{ ...q, id: 'voice', sort_order: 1, points: q.points ?? 10 }]
+        return exercise
+      },
+      findById: async () => exercise,
+    }))
+    await service.createCourseExercise(COURSE_ID, { id: TEACHER_ID, role: 'ADMIN' }, {
+      title: 'Speaking test',
+      questions: [{
+        question_type: 'speaking', content: 'Hobbies', speaking_text: 'Describe your hobby.',
+        prompt_note: 'Talk about weekends.',
+        grading_keywords: ['art', 'free time', 'relax', 'books', ' ART '],
+      }],
+    })
+    const detail = await service.getExerciseDetail(EXERCISE_ID, student)
+    const question = detail.questions[0]!
+    assert.equal(question.question_type, 'speaking')
+    assert.equal(question.content, 'Hobbies')
+    assert.equal(question.speaking_text, 'Describe your hobby.')
+    assert.deepEqual(question.grading_keywords, ['art', 'free time', 'relax', 'books'])
+    for (const [transcript, expected] of [
+      ['Art, ART, my free time. I relax!', 7.5],
+      ['Hobbies describe your hobby weekends party free extra time', 0],
+      ['ART books free time relax', 10],
+      ['', 0],
+    ] as const) {
+      const result = await service.submitCourseExercise(EXERCISE_ID, student, {
+        answers: [{ question_id: 'voice', audio_url: 'https://example.org/audio.webm', transcript }],
+      })
+      assert.equal(result.results[0]?.pending_review, !transcript)
+      assert.equal(result.results[0]?.earned_points, expected)
+      assert.equal(result.earned_points, expected)
+      assert.equal(result.score_percent, expected * 10)
     }
   })
 

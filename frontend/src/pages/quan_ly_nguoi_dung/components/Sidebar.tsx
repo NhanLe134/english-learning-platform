@@ -1,3 +1,4 @@
+import { TeacherSidebar } from '../../courses/TeacherSidebar'
 import React, { useContext } from 'react'
 import { Users, BookOpen, BarChart3, Layers, CreditCard, CalendarDays, Presentation } from 'lucide-react'
 import { AuthContext, getRoleHomePath } from '../../auth/auth-context'
@@ -13,8 +14,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTabChange,
 }) => {
   const auth = useContext(AuthContext)
+  if (auth?.user?.role === 'TEACHER') return <TeacherSidebar />
   const homeHref = getRoleHomePath(auth?.user?.role)
-  const isTeacher = auth?.user?.role === 'TEACHER' || isTeacherManagementArea()
+  const isTeacher = isTeacherManagementArea()
   type MenuItem = {
     id: string
     label: string

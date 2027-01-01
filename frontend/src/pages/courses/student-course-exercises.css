@@ -243,6 +243,19 @@
   margin-bottom: 0;
 }
 
+.ex-deadline {
+  color: #9F1239;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ex-sheet-header .ex-deadline {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
 .ex-sheet-state {
   padding: 40px 16px;
   display: flex;
@@ -1264,6 +1277,7 @@
   border-left: 4px solid #C8102E;
 }
 
+.ex-result-item.is-partial,
 .ex-result-item.is-pending {
   border-left: 4px solid #F59E0B;
 }
@@ -1318,6 +1332,7 @@
   color: #C8102E;
 }
 
+.ex-result-status-pill.is-partial,
 .ex-result-status-pill.is-pending {
   background: #FEF3C7;
   color: #B45309;
@@ -1329,6 +1344,157 @@
   font-weight: 600;
   color: #17181C;
   line-height: 1.5;
+}
+
+.ex-match-review {
+  container-type: inline-size;
+  margin-top: 12px;
+}
+
+.ex-match-scroll {
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.ex-match-review table {
+  width: 100%;
+  min-width: 244px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: #17181c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ex-match-review table:has(audio) {
+  min-width: 510px;
+}
+
+.ex-match-review :is(th, td) {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.ex-match-review thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ex-match-review tbody tr {
+  border-top: 1px solid #e5e7eb;
+}
+
+.ex-match-review tr > :last-child {
+  width: 84px;
+  text-align: center;
+}
+
+.ex-match-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.ex-match-content > span {
+  flex: 1 1 60px;
+  white-space: pre-line;
+}
+
+.ex-match-review .is-correct { color: #047857; }
+.ex-match-review .is-wrong { color: #c8102e; }
+
+.ex-match-icon {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.ex-match-icon.is-correct { background: #ecfdf5; }
+.ex-match-icon.is-wrong { background: #fef1f2; }
+.ex-match-icon svg { width: 16px; height: 16px; stroke-width: 2.5; }
+
+.ex-match-thumbnail {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: zoom-in;
+}
+
+.ex-match-thumbnail img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+}
+
+.ex-match-thumbnail svg {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  background: rgb(15 23 42 / 65%);
+  color: white;
+}
+
+.ex-match-preview {
+  margin: auto;
+  max-width: 94vw;
+  max-height: 92dvh;
+  border: 0;
+  padding: 0;
+  border-radius: 14px;
+  background: white;
+}
+
+.ex-match-preview::backdrop { background: rgb(15 23 42 / 75%); }
+.ex-match-preview img {
+  min-width: min(75vw, 480px);
+  max-width: 94vw;
+  max-height: 92dvh;
+  object-fit: contain;
+}
+
+.ex-match-preview button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgb(15 23 42 / 80%);
+  color: white;
+  cursor: pointer;
+}
+
+@container (max-width: 560px) {
+  .ex-match-review table { font-size: 12px; }
+  .ex-match-review :is(th, td) { padding: 8px; }
+  .ex-match-review tr > :last-child { width: 52px; }
+  .ex-match-thumbnail { width: 48px; height: 48px; }
+  .ex-match-content { gap: 4px; }
+}
+
+@media (max-width: 480px) {
+  .ex-result-item:has(.ex-match-review) {
+    margin-inline: -16px;
+    padding-inline: 9px;
+  }
 }
 
 .ex-result-hint-box {

@@ -74,7 +74,8 @@ function readGradingQueryParams(): { courseId: string; exerciseId: string } {
 }
 
 export function GradingPage() {
-  const { accessToken, refreshSession } = useAuth()
+  const { accessToken, refreshSession, user } = useAuth()
+  const isTeacher = user?.role === 'TEACHER'
   const initialQuery = readGradingQueryParams()
   const [courses, setCourses] = useState<Course[]>([])
   const [selectedCourseId, setSelectedCourseId] = useState(initialQuery.courseId)
@@ -132,8 +133,7 @@ export function GradingPage() {
 
   useEffect(() => {
     if (!accessToken) return
-    courseApi
-      .list(
+    const request = isTeacher ? courseApi.teaching(accessToken, refreshToken) : courseApi.list(
         {
           page: 1,
           limit: 50,
@@ -147,14 +147,14 @@ export function GradingPage() {
         refreshToken,
         isTeacherManagementArea() ? 'teacher' : 'admin'
       )
-      .then((res) => {
+    request.then((res) => {
         setCourses(res.courses)
         if (res.courses[0]) {
           setSelectedCourseId((prev) => prev || res.courses[0]!.id)
         }
       })
-      .catch(() => {})
-  }, [accessToken, refreshToken])
+      .catch(() => setFeedbackBanner({ type: 'error', text: 'Không thể tải khóa học.' }))
+  }, [accessToken, refreshToken, isTeacher])
 
   useEffect(() => {
     if (!accessToken || !selectedCourseId) return

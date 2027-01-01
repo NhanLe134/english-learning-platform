@@ -30,6 +30,23 @@ function makeSubmission(overrides: Partial<StudentSubmissionDetail> = {}): Stude
 }
 
 describe('GradingService', () => {
+  it('restricts the queue, overview, reviews and reminders to teacher assignments', async () => {
+    const user = { role: 'TEACHER' as const, id: TEACHER_ID }
+    const service = new GradingService({
+      listAssignedCourseIds: async () => new Set<string>(),
+      listExercisesWithCourse: async (ids: string[]) => {
+        assert.deepEqual(ids, [])
+        return []
+      },
+      findExerciseMeta: async () => ({ course_id: COURSE_ID }),
+      findSubmissionWithStudent: async () => ({ course_id: COURSE_ID }),
+    } as unknown as GradingRepository)
+    assert.deepEqual(await service.getGradingQueue(user), [])
+    await assert.rejects(service.getExerciseOverview(COURSE_ID, EXERCISE_ID, user), { status: 403 })
+    await assert.rejects(service.reviewSubmission(SUB_1, user, { score: 8, feedback: 'OK', action: 'grade' }), { status: 403 })
+    await assert.rejects(service.remindStudents(EXERCISE_ID, user, [STUDENT_1]), { status: 403 })
+  })
+
   it('derives all 6 required student statuses accurately', () => {
     assert.equal(deriveStudentStatus(null, []), 'not_submitted')
     assert.equal(
@@ -134,6 +151,7 @@ describe('GradingService', () => {
   it('saves review, requests revision, sends email, and rejects STUDENT access', async () => {
     let savedStatus = ''
     let emailedTo = ''
+    const notifications: Array<[string, string | null | undefined]> = []
     const fakeRepo = {
       findSubmissionWithStudent: async () => ({
         id: SUB_1,
@@ -141,10 +159,13 @@ describe('GradingService', () => {
         student_id: STUDENT_1,
         student_email: 's1@test.com',
         student_name: 'Student One',
+        course_id: COURSE_ID,
         exercise_id: EXERCISE_ID,
         exercise_title: 'Writing Task 1',
         course_slug: 'ngu-phap-tieng-anh',
       }),
+      listEnrolledStudents: async () => [{ student_id: STUDENT_1 }],
+      findProfilesByIds: async () => [{ student_id: STUDENT_1, email: null }],
       saveReview: async (
         _subId: string,
         _attId: string,
@@ -174,7 +195,10 @@ describe('GradingService', () => {
         emailedTo = payload.to
         return true
       },
-      async () => true
+      async payload => {
+        notifications.push([payload.type, payload.link])
+        return true
+      }
     )
 
     await assert.rejects(
@@ -197,6 +221,15 @@ describe('GradingService', () => {
     assert.equal(result.status, 'revision_requested')
     assert.equal(result.email_sent, true)
     assert.equal(emailedTo, 's1@test.com')
+    const teacher = { id: TEACHER_ID, role: 'TEACHER' as const }
+    await service.reviewSubmission(SUB_1, teacher, { score: 8, feedback: 'Good', action: 'grade' })
+    await service.remindStudents(EXERCISE_ID, teacher, [STUDENT_1])
+    const link = `/student/courses/ngu-phap-tieng-anh/exercises?exerciseId=${EXERCISE_ID}`
+    assert.deepEqual(notifications, [
+      ['revision_requested', link],
+      ['grading_completed', link],
+      ['exercise_reminder', link],
+    ])
   })
 
   it('blocks a teacher from courses they are not assigned to', async () => {

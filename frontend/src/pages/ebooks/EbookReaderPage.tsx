@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, BookOpen, LoaderCircle, Lock, ZoomIn, ZoomOut } from 'lucide-react'
-import * as pdfjsLib from 'pdfjs-dist'
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { ebookApi } from './ebookApi'
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import { ebookApi, ReaderSessionExpiredError } from './ebookApi'
 
 export function EbookReaderPage() {
   const token = new URLSearchParams(window.location.search).get('token') ?? ''
@@ -25,9 +23,9 @@ export function EbookReaderPage() {
   const [rendering, setRendering] = useState(false)
   const [verifyingGoogle, setVerifyingGoogle] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [numPages, setNumPages] = useState(0)
+  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
+  const numPages = doc?.numPages ?? 0
   const [scale, setScale] = useState(1.25)
-  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const googleBtnRef = useRef<HTMLDivElement | null>(null)
 
@@ -38,7 +36,9 @@ export function EbookReaderPage() {
       return
     }
     let cancelled = false
+    let task: PDFDocumentLoadingTask | undefined
     setLoading(true)
+    setDoc(null)
     setError(null)
 
     ebookApi
@@ -47,25 +47,29 @@ export function EbookReaderPage() {
         if (cancelled) return
         setMeta(metaData)
         if (!sessionToken) return
-        const buffer = await ebookApi.fetchReaderPdfBuffer(token, sessionToken)
+        const [buffer, pdfjs] = await Promise.all([
+          ebookApi.fetchReaderPdfBuffer(token, sessionToken),
+          import('pdfjs-dist/legacy/build/pdf.mjs'),
+        ])
         if (cancelled) return
-        const doc = await pdfjsLib.getDocument({ data: buffer }).promise
-        if (cancelled) {
-          void doc.cleanup()
-          return
-        }
-        pdfDocRef.current = doc
-        setNumPages(doc.numPages)
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+        task = pdfjs.getDocument({ data: buffer })
+        const pdf = await task.promise
+        if (!cancelled) setDoc(pdf)
       })
       .catch((err) => {
         if (!cancelled) {
-          setSessionToken('')
-          try {
-            window.sessionStorage.removeItem(sessionKey)
-          } catch {
-            // Ignore storage errors
+          if (err instanceof ReaderSessionExpiredError) {
+            setSessionToken('')
+            try {
+              window.sessionStorage.removeItem(sessionKey)
+            } catch {
+              // Storage may be disabled.
+            }
           }
-          setError(err instanceof Error ? err.message : 'Liên kết đọc ebook không hợp lệ.')
+          setError(err instanceof Error && err.name === 'InvalidPDFException'
+            ? 'Tệp Ebook không phải PDF hợp lệ. Vui lòng liên hệ quản trị viên để kiểm tra tệp.'
+            : err instanceof Error ? err.message : 'Không thể mở Ebook.')
         }
       })
       .finally(() => {
@@ -74,10 +78,7 @@ export function EbookReaderPage() {
 
     return () => {
       cancelled = true
-      if (pdfDocRef.current) {
-        void pdfDocRef.current.cleanup()
-        pdfDocRef.current = null
-      }
+      if (task) void task.destroy()
     }
   }, [token, sessionToken, sessionKey])
 
@@ -88,7 +89,11 @@ export function EbookReaderPage() {
     const initGoogleButton = () => {
       const gsi = window.google?.accounts?.id
       const target = googleBtnRef.current
-      if (!gsi || !target || cancelled) return
+      if (!target || cancelled) return
+      if (!gsi) {
+        setError('Không thể khởi tạo xác thực Google. Vui lòng tải lại trang.')
+        return
+      }
       target.innerHTML = ''
       gsi.initialize({
         client_id: meta.google_client_id,
@@ -120,6 +125,7 @@ export function EbookReaderPage() {
         size: 'large',
         text: 'continue_with',
         shape: 'pill',
+        width: target.clientWidth,
       })
     }
 
@@ -132,6 +138,9 @@ export function EbookReaderPage() {
     script.async = true
     script.defer = true
     script.onload = initGoogleButton
+    script.onerror = () => {
+      if (!cancelled) setError('Không tải được nút xác thực Google. Vui lòng kiểm tra kết nối.')
+    }
     document.head.appendChild(script)
     return () => {
       cancelled = true
@@ -139,11 +148,11 @@ export function EbookReaderPage() {
   }, [loading, sessionToken, meta, token, sessionKey])
 
   useEffect(() => {
-    const doc = pdfDocRef.current
     const container = containerRef.current
-    if (!doc || !container || numPages === 0) return
+    if (loading || !doc || !container) return
 
     let cancelled = false
+    let activeRender: RenderTask | undefined
     setRendering(true)
     container.innerHTML = ''
 
@@ -168,25 +177,26 @@ export function EbookReaderPage() {
         canvas.style.height = `${Math.floor(viewport.height)}px`
         canvas.className = 'block pointer-events-none select-none'
 
-        const ctx = canvas.getContext('2d')
-        if (ctx) {
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-          await page.render({ canvas, canvasContext: ctx, viewport }).promise
-        }
+        activeRender = page.render({ canvas, viewport, transform: [dpr, 0, 0, dpr, 0, 0] })
+        await activeRender.promise
+        activeRender = undefined
         if (cancelled) return
         wrapper.appendChild(canvas)
         container.appendChild(wrapper)
       }
     }
 
-    void renderPages().finally(() => {
+    void renderPages().catch(() => {
+      if (!cancelled) setError('Không thể hiển thị trang sách. Vui lòng thử lại.')
+    }).finally(() => {
       if (!cancelled) setRendering(false)
     })
 
     return () => {
       cancelled = true
+      activeRender?.cancel()
     }
-  }, [numPages, scale])
+  }, [doc, loading, numPages, scale])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -255,7 +265,7 @@ export function EbookReaderPage() {
       </header>
 
       <main className="relative flex-1 overflow-y-auto bg-slate-800 px-4 py-6">
-        {loading ? (
+        {loading || (sessionToken && !doc && !error) ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-300">
             <LoaderCircle className="size-5 animate-spin" />
             Đang mở ebook...
@@ -276,21 +286,26 @@ export function EbookReaderPage() {
                   <span>{error}</span>
                 </div>
               )}
-              {verifyingGoogle ? (
+              {verifyingGoogle && (
                 <div className="flex items-center gap-2 text-xs text-slate-300">
                   <LoaderCircle className="size-4 animate-spin" />
                   Đang kiểm tra email Google...
                 </div>
-              ) : (
-                <div ref={googleBtnRef} />
               )}
+              <div
+                ref={googleBtnRef}
+                hidden={verifyingGoogle}
+                className="w-full max-w-[320px] overflow-hidden rounded-full [&_iframe]:max-w-none"
+              />
+              {error && <button type="button" className="underline" onClick={() => window.location.reload()}>Thử lại</button>}
             </div>
           </div>
         ) : error ? (
           <div className="flex h-full items-center justify-center p-6">
-            <div className="flex max-w-md flex-col items-center gap-4 rounded-2xl border border-rose-500/40 bg-rose-950/60 p-6 text-center text-sm text-rose-100">
+            <div role="alert" className="flex max-w-md flex-col items-center gap-4 rounded-2xl border border-rose-500/40 bg-rose-950/60 p-6 text-center text-sm text-rose-100">
               <AlertCircle className="size-6 shrink-0 text-rose-400" />
               <span>{error}</span>
+              <button type="button" className="underline" onClick={() => window.location.reload()}>Thử lại</button>
             </div>
           </div>
         ) : (

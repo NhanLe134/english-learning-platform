@@ -348,6 +348,10 @@ export class ExercisesRepository {
         points,
         ...(imageUrl ? { image_url: imageUrl } : {}),
         ...(sampleAudioUrl ? { sample_audio_url: sampleAudioUrl } : {}),
+        ...(typeof payload.speaking_text === 'string' ? { speaking_text: payload.speaking_text } : {}),
+        ...(Array.isArray(payload.grading_keywords)
+          ? { grading_keywords: payload.grading_keywords.filter((word): word is string => typeof word === 'string') }
+          : {}),
         ...(promptNote ? { prompt_note: promptNote } : {}),
       }
     }
@@ -457,6 +461,8 @@ export class ExercisesRepository {
       return {
         ...(question.image_url ? { image_url: question.image_url } : {}),
         ...(question.sample_audio_url ? { sample_audio_url: question.sample_audio_url } : {}),
+        ...(question.speaking_text ? { speaking_text: question.speaking_text } : {}),
+        ...(question.grading_keywords?.length ? { grading_keywords: question.grading_keywords } : {}),
         ...(question.prompt_note ? { prompt_note: question.prompt_note } : {}),
       }
     }
@@ -881,7 +887,7 @@ export class ExercisesRepository {
         { onConflict: 'attempt_id,question_id' }
       )
 
-      if (res.question_type === 'speaking') {
+      if (res.question_type === 'speaking' && res.pending_review) {
         const fileUrl = typeof rawAnswer.audio_url === 'string' ? rawAnswer.audio_url : null
         await client.from('submissions').insert({
           attempt_id: attempt.id,

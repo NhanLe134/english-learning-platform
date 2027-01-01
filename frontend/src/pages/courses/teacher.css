@@ -1,0 +1,42 @@
+.teacher-nav {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  width: 248px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  padding: 28px 16px;
+  background: white;
+  border-right: 1px solid #e2e8f0;
+  overflow: auto;
+  color: #172338;
+}
+.teacher-nav a, .teacher-signout button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.teacher-logo { padding-left: 6px; font-size: 16px; font-weight: 800; }
+.teacher-logo small { display: block; color: #64748b; font-size: 12px; font-weight: 500; }
+.teacher-nav nav { display: flex; gap: 6px; flex-direction: column; }
+.teacher-nav nav a { font-size: 14px; font-weight: 600; padding: 14px; border-radius: 12px; color: #475569; }
+.teacher-nav nav a:hover, .teacher-nav nav a[aria-current] { background: #fff1f2; color: #be123c; }
+.teacher-signout { margin-top: auto; display: grid; gap: 12px; padding: 16px 12px 0; border-top: 1px solid #e2e8f0; }
+.teacher-signout button { font-size: 13px; color: #be123c; }
+@media (max-width: 1024px) {
+  .user-management-page-container:has(.teacher-nav) { flex-direction: column; }
+  .teacher-nav { position: relative; height: auto; width: 100%; padding: 14px; gap: 12px; border-bottom: 1px solid #e2e8f0; }
+  .teacher-nav nav { flex-direction: row; flex-wrap: wrap; }
+  .teacher-nav nav a { font-size: 13px; padding: 9px; }
+  .teacher-signout { position: absolute; top: 23px; right: 16px; border: 0; padding: 0; }
+  .teacher-signout span { display: none; }
+  .teacher-nav ~ .user-management-main-wrapper { width: 100%; }
+  .teacher-nav ~ .user-management-main-wrapper > main { padding: 20px 16px; overflow-x: auto; }
+  .teacher-nav ~ .user-management-main-wrapper .header-breadcrumb { min-width: 0; overflow-x: auto; white-space: nowrap; }
+}

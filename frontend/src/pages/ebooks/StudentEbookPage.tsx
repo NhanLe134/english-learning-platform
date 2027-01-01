@@ -13,6 +13,7 @@ import { StudentHeader } from '../courses/components/StudentHeader'
 import '../courses/student-courses.css'
 import {
   ebookApi,
+  ebookReaderPath,
   type ClaimEbookResult,
   type OwnedEbookItem,
   type PublicEbookItem,
@@ -281,7 +282,7 @@ export function StudentEbookPage() {
                           </span>
                           {item.reader_url ? (
                             <a
-                              href={item.reader_url}
+                              href={ebookReaderPath(item.reader_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
@@ -407,13 +408,13 @@ export function StudentEbookPage() {
                       </div>
                       {paidConfirmedUrl && (
                         <a
-                          href={paidConfirmedUrl}
+                          href={ebookReaderPath(paidConfirmedUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C8102E] py-3 text-sm font-bold text-white hover:bg-[#A60D26]"
                         >
                           <ExternalLink className="size-4" />
-                          Mở đọc / Tải Ebook ngay
+                          Mở đọc Ebook ngay
                         </a>
                       )}
                     </>
@@ -558,13 +559,13 @@ export function StudentEbookPage() {
                   </div>
                   {claimResult.reader_url && (
                     <a
-                      href={claimResult.reader_url}
+                      href={ebookReaderPath(claimResult.reader_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C8102E] py-3 text-sm font-bold text-white hover:bg-[#A60D26]"
                     >
                       <ExternalLink className="size-4" />
-                      Mở đọc / Tải Ebook ngay
+                      Mở đọc Ebook ngay
                     </a>
                   )}
                   <button

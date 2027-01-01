@@ -19,7 +19,7 @@ async function authenticatedRequest<T>(
   accessToken: string | null,
   refreshAccessToken: () => Promise<string>,
   /** admin: /courses/admin (mặc định) — teacher: /courses/teacher (khóa được phân công) */
-  scope: 'admin' | 'teacher' = 'admin'
+  scope: 'admin' | 'teacher' | 'teaching' = 'admin'
 ): Promise<ApiResponse<T>> {
   if (!accessToken) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
 
@@ -52,6 +52,12 @@ async function authenticatedRequest<T>(
 }
 
 export const courseApi = {
+  async teaching(accessToken: string | null, refresh: () => Promise<string>) {
+    const result = await authenticatedRequest<Course[]>('', { method: 'GET' }, accessToken, refresh, 'teaching')
+    if (!Array.isArray(result.data)) throw new Error('Không thể đọc danh sách khóa học.')
+    return { courses: result.data }
+  },
+
   /** Danh sách phân loại riêng biệt của mọi khóa (cho dropdown chọn phân loại) */
   async getCategories(
     accessToken: string | null,
