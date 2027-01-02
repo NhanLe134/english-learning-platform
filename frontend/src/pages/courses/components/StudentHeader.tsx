@@ -3,7 +3,6 @@ import {
   Layers,
   Bell,
   LogOut,
-  Settings,
   Menu,
   X,
   BookOpen,
@@ -330,14 +329,6 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
                   </div>
                   <button
                     type="button"
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-ink-700 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer"
-                    onClick={() => setShowProfileMenu(false)}
-                  >
-                    <Settings size={14} />
-                    <span>Cài đặt tài khoản</span>
-                  </button>
-                  <button
-                    type="button"
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-brand-600 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                     onClick={handleLogoutAction}
                   >
@@ -522,20 +513,6 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({ student, onLogout,
                 </div>
               </div>
             )}
-
-            {/* Settings */}
-            <button
-              type="button"
-              className="student-drawer-action-btn"
-              onClick={() => {
-                setDrawerOpen(false)
-              }}
-            >
-              <div className="student-drawer-action-left">
-                <Settings size={18} className="student-drawer-action-icon" />
-                <span>Cài đặt tài khoản</span>
-              </div>
-            </button>
 
             {/* Logout */}
             <button
